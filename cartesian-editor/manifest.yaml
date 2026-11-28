@@ -1,0 +1,17 @@
+type: program
+protocol: v1
+metadata:
+  id: mircmd:chemistry:cartesian_editor
+  name: Cartesian Editor
+  version: 4.0.0
+  publisher: mircmd
+  description: Powerful editor for manipulating atomic coordinates with precision and ease.
+program:
+  supported_node_types:
+    - mircmd:chemistry:atomic_coordinates
+  surface: frame
+  capabilities:
+    - project.read
+    - project.write
+  control_panel:
+    apply_for_all: true

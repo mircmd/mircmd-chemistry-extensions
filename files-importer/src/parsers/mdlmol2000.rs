@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Valery Vishnevskiy and Yury Vishnevskiy
 // Licensed under the Apache 2.0 License
 
-use super::super::bindings::mircmd::file_importer::types::{Node, NodeId, Tree};
+use super::super::types::{Node, NodeId, Tree};
 use super::super::periodic_table::get_element_by_symbol;
 use super::super::types::{AtomicCoordinates, Molecule};
 
@@ -35,7 +35,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
         id: node_id,
         name: file_name.to_string(),
         type_id: "mircmd:chemistry:molecule".to_string(),
-        data: postcard::to_allocvec(&Molecule {
+        data: super::super::types::encode(&Molecule {
             n_atoms: 0,
             atomic_num: vec![],
             charge: 0,
@@ -155,7 +155,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
                         id: node_id,
                         name: title.clone(),
                         type_id: "mircmd:chemistry:atomic_coordinates".to_string(),
-                        data: postcard::to_allocvec(&coords)
+                        data: super::super::types::encode(&coords)
                             .map_err(|e| format!("Failed to serialize coordinates: {}", e))?,
                         children: vec![],
                     };

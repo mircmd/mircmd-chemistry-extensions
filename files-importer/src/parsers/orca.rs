@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Valery Vishnevskiy and Yury Vishnevskiy
 // Licensed under the Apache 2.0 License
 
-use super::super::bindings::mircmd::file_importer::types::Tree;
+use super::super::types::Tree;
 use super::qc::{self, QcGeometry};
 
 pub fn test(content: &str) -> Result<bool, String> {

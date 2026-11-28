@@ -3,7 +3,7 @@
 
 use std::iter::Peekable;
 
-use super::super::bindings::mircmd::file_importer::types::{Node, NodeId, Tree};
+use super::super::types::{Node, NodeId, Tree};
 use super::super::periodic_table::get_element_by_symbol;
 use super::super::types::{AtomicCoordinates, Molecule};
 
@@ -204,7 +204,7 @@ fn molecule_node(
         id,
         name: file_name.to_string(),
         type_id: "mircmd:chemistry:molecule".to_string(),
-        data: postcard::to_allocvec(&Molecule {
+        data: super::super::types::encode(&Molecule {
             n_atoms: frame.atomic_num.len() as i32,
             atomic_num: frame.atomic_num.clone(),
             charge,
@@ -220,7 +220,7 @@ fn coords_node(id: NodeId, name: &str, frame: &CoordFrame) -> Result<Node, Strin
         id,
         name: name.to_string(),
         type_id: "mircmd:chemistry:atomic_coordinates".to_string(),
-        data: postcard::to_allocvec(&AtomicCoordinates {
+        data: super::super::types::encode(&AtomicCoordinates {
             atomic_num: frame.atomic_num.clone(),
             x: frame.x.clone(),
             y: frame.y.clone(),

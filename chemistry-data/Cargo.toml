@@ -1,0 +1,11 @@
+[package]
+name = "mircmd-chemistry-data"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+# Binary layouts of the chemistry node types: read in place, without decoding.
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]

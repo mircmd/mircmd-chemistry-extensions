@@ -1,7 +1,9 @@
 # Files Exporter
 
-Rust WASI Preview 2 component implementing `mircmd:file-exporter@0.1.0`.
-The WIT contract is in `wit/file-exporter.wit`.
+Core WebAssembly module (`wasm32-unknown-unknown`) for Mir Commander's extension protocol v1,
+built with `mircmd-extension-sdk` (`mircmd-app/docs/wasm-extensions`). It has no WASI and no
+access to files: the host maps the object's data read-only into the module's memory and writes the
+output file itself.
 
 ## Supported formats
 
@@ -12,30 +14,21 @@ The WIT contract is in `wit/file-exporter.wit`.
 `formats()` returns the available formats. Each format has a unique ID, a
 display name, file suffixes, supported object type IDs and an optional settings
 schema. Settings schemas are JSON Schema objects serialized as JSON strings.
-Add more format descriptors and dispatch their IDs in `dump` to support multiple
+Add more format descriptors and dispatch their IDs in `export` to support multiple
 formats in one extension. Compatibility belongs to each format, not to the
 extension as a whole.
 
-`dump(data, format_id, settings, file_path)` receives the object's bytes, the
-selected format ID, settings serialized as a JSON object and the full output
-file path. It writes the file and returns a string error on failure. The host
-provides WASI access to the selected output directory; format discovery has no
-filesystem access.
+`export(format_id, settings, data)` receives the selected format ID, the settings
+serialized as a JSON object and the object's bytes, read in place from shared
+memory. It sends the output with `exporter::write` and returns a string error on
+failure. The host writes into a temporary file and replaces the target file only
+after a successful export.
 
 ## XYZ data and settings
 
-The input is Postcard-serialized atomic coordinates, matching the importer:
-
-```rust
-struct AtomicCoordinates {
-    atomic_num: Vec<i32>,
-    x: Vec<f64>,
-    y: Vec<f64>,
-    z: Vec<f64>,
-}
-```
-
-Coordinates are in angstroms. All four arrays must have equal lengths. Element
+The input is atomic coordinates in the `MCAC` layout of `../chemistry-data`
+(a 16-byte header, then `i32 atomic_num[n]` and `f64 x[n], y[n], z[n]`), read
+without copying. Coordinates are in angstroms. Element
 numbers 1–118 and the importer's dummy atoms `-1` (`X`) and `-2` (`Q`) are
 supported. Non-finite coordinates and trailing bytes are rejected.
 
@@ -56,12 +49,7 @@ make build
 make install
 ```
 
-No `cargo-component` installation is needed: the `wasm32-wasip2` target produces
-a WASI component directly. `make install` copies `manifest.yaml` and the compiled
-component as `extension.wasm` to
+`make install` copies `manifest.yaml` and the compiled
+module as `extension.wasm` to
 `~/.config/mircmd/extensions/mircmd/chemistry-files-exporter`. Override
 `INSTALL_DIR` to use another location. Restart Mir Commander after installation.
-
-The application uses its own copy of the WIT contract in
-`mir_commander_file_exporter_host/wit`; update both copies when changing the
-protocol. The application's contract test checks that they match.

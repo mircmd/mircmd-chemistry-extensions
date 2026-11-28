@@ -3,7 +3,7 @@
 
 use std::iter::Peekable;
 
-use super::super::bindings::mircmd::file_importer::types::Tree;
+use super::super::types::Tree;
 use super::qc::{self, CoordFrame, QcGeometry};
 
 pub fn test(content: &str) -> Result<bool, String> {

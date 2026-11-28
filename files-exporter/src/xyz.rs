@@ -1,13 +1,6 @@
-use serde::{Deserialize, Serialize};
+use mircmd_chemistry_data::atomic_coordinates::{self, Layout, View};
+use serde::Deserialize;
 use std::fmt::Write;
-
-#[derive(Deserialize, Serialize)]
-struct AtomicCoordinates {
-    atomic_num: Vec<i32>,
-    x: Vec<f64>,
-    y: Vec<f64>,
-    z: Vec<f64>,
-}
 
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -45,29 +38,20 @@ fn symbol(number: i32) -> Result<&'static str, String> {
     }
 }
 
-fn validate(coordinates: &AtomicCoordinates, settings: &Settings) -> Result<(), String> {
-    let count = coordinates.atomic_num.len();
-    if [
-        coordinates.x.len(),
-        coordinates.y.len(),
-        coordinates.z.len(),
-    ] != [count; 3]
-    {
-        return Err("Atomic numbers and coordinate arrays must have the same length".into());
-    }
+fn validate(coordinates: &View, settings: &Settings) -> Result<(), String> {
     if settings.precision > 16 || settings.title.contains(['\r', '\n']) {
         return Err(
             "Precision must be between 0 and 16 and the title must be a single line".into(),
         );
     }
-    for number in &coordinates.atomic_num {
+    for number in coordinates.atomic_num {
         symbol(*number)?;
     }
     if coordinates
         .x
         .iter()
-        .chain(&coordinates.y)
-        .chain(&coordinates.z)
+        .chain(coordinates.y)
+        .chain(coordinates.z)
         .any(|v| !v.is_finite())
     {
         return Err("Coordinates must be finite numbers".into());
@@ -75,10 +59,10 @@ fn validate(coordinates: &AtomicCoordinates, settings: &Settings) -> Result<(), 
     Ok(())
 }
 
+/// `data` is the node's data, read in place (it is mapped from shared memory).
 pub fn render(data: &[u8], settings: &str) -> Result<String, String> {
-    let (coordinates, remainder): (AtomicCoordinates, _) = postcard::take_from_bytes(data)
-        .map_err(|error| format!("Invalid atomic coordinates: {error}"))?;
-    if !remainder.is_empty() {
+    let coordinates = atomic_coordinates::view(data)?;
+    if !data.is_empty() && data.len() != Layout::new(coordinates.len()).size {
         return Err("Unexpected trailing bytes in atomic coordinates".into());
     }
     let settings: serde_json::Map<String, serde_json::Value> =
@@ -108,67 +92,54 @@ pub fn render(data: &[u8], settings: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    fn atom() -> AtomicCoordinates {
-        AtomicCoordinates {
-            atomic_num: vec![8],
-            x: vec![1.25],
-            y: vec![-2.5],
-            z: vec![0.0],
-        }
+    /// Node data as the host provides it: at an 8-byte aligned address.
+    fn aligned(bytes: &[u8]) -> Vec<u64> {
+        let mut words = vec![0u64; bytes.len().div_ceil(8)];
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), words.as_mut_ptr() as *mut u8, bytes.len()) };
+        words
+    }
+
+    fn render_bytes(bytes: &[u8], settings: &str) -> Result<String, String> {
+        let words = aligned(bytes);
+        let data = unsafe { std::slice::from_raw_parts(words.as_ptr() as *const u8, bytes.len()) };
+        render(data, settings)
+    }
+
+    fn atom(number: i32, x: f64) -> Vec<u8> {
+        atomic_coordinates::encode(&[number], &[x], &[-2.5], &[0.0]).unwrap()
     }
 
     #[test]
-    fn exports_postcard_with_settings() {
-        let bytes = postcard::to_allocvec(&atom()).unwrap();
-        let output = render(&bytes, r#"{"title":"Вода", "precision":3}"#).unwrap();
+    fn exports_with_settings() {
+        let output = render_bytes(&atom(8, 1.25), r#"{"title":"Вода", "precision":3}"#).unwrap();
         assert_eq!(output.lines().take(2).collect::<Vec<_>>(), ["1", "Вода"]);
-        assert_eq!(
-            output
-                .lines()
-                .nth(2)
-                .unwrap()
-                .split_whitespace()
-                .collect::<Vec<_>>(),
-            ["O", "1.250", "-2.500", "0.000"]
-        );
+        assert_eq!(output.lines().nth(2).unwrap().split_whitespace().collect::<Vec<_>>(), ["O", "1.250", "-2.500", "0.000"]);
     }
 
     #[test]
     fn rejects_corrupt_objects() {
-        let mut coordinates = atom();
-        coordinates.z.clear();
-        assert!(render(&postcard::to_allocvec(&coordinates).unwrap(), "{}").is_err());
-        coordinates = atom();
-        coordinates.x[0] = f64::NAN;
-        assert!(render(&postcard::to_allocvec(&coordinates).unwrap(), "{}").is_err());
-        coordinates = atom();
-        coordinates.atomic_num[0] = 119;
-        assert!(render(&postcard::to_allocvec(&coordinates).unwrap(), "{}").is_err());
-        assert!(render(b"broken", "{}").is_err());
+        assert!(render_bytes(&atom(8, f64::NAN), "{}").is_err());
+        assert!(render_bytes(&atom(119, 1.0), "{}").is_err());
+        assert!(render_bytes(b"broken data, not a layout", "{}").is_err());
+        let bytes = atom(8, 1.0);
+        assert!(render_bytes(&bytes[..bytes.len() - 1], "{}").is_err());
     }
 
     #[test]
     fn rejects_invalid_settings_and_trailing_bytes() {
-        let mut bytes = postcard::to_allocvec(&atom()).unwrap();
-        for settings in [
-            r#"{"precision":17}"#,
-            r#"{"title":"a\nb"}"#,
-            r#"{"extra":true}"#,
-            "[]",
-        ] {
-            assert!(render(&bytes, settings).is_err());
+        let mut bytes = atom(8, 1.0);
+        for settings in [r#"{"precision":17}"#, r#"{"title":"a\nb"}"#, r#"{"extra":true}"#, "[]"] {
+            assert!(render_bytes(&bytes, settings).is_err());
         }
         bytes.push(0);
-        assert!(render(&bytes, "{}").is_err());
+        assert!(render_bytes(&bytes, "{}").is_err());
     }
 
     #[test]
     fn supports_defaults_empty_objects_and_dummy_atoms() {
-        assert_eq!(render(&[0, 0, 0, 0], "{}").unwrap(), "0\n\n");
+        assert_eq!(render_bytes(&[], "{}").unwrap(), "0\n\n");
         for number in [-2, -1, 1, 118] {
-            let mut coordinates = atom();
-            coordinates.atomic_num[0] = number;
-            assert!(render(&postcard::to_allocvec(&coordinates).unwrap(), "{}").is_ok());
+            assert!(render_bytes(&atom(number, 1.0), "{}").is_ok());
         }
     }
 }

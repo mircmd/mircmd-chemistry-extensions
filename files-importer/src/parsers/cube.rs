@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Valery Vishnevskiy and Yury Vishnevskiy
 // Licensed under the Apache 2.0 License
 
-use super::super::bindings::mircmd::file_importer::types::{Node, NodeId, Tree};
+use super::super::types::{Node, NodeId, Tree};
 use super::super::types::{AtomicCoordinates, VolumeCube};
 
 const MAX_VALIDATION_LINES: usize = 10;
@@ -259,23 +259,9 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
         ));
     }
 
-    // Reshape flat data into 3D array [n1][n2][n3]
-    let n1 = steps_number[0] as usize;
-    let n2 = steps_number[1] as usize;
-    let n3 = steps_number[2] as usize;
-
-    let mut cube_data: Vec<Vec<Vec<f64>>> = Vec::with_capacity(n1);
-    let mut idx = 0;
-
-    for _ in 0..n1 {
-        let mut plane: Vec<Vec<f64>> = Vec::with_capacity(n2);
-        for _ in 0..n2 {
-            let row: Vec<f64> = cube_data_flat[idx..idx + n3].to_vec();
-            plane.push(row);
-            idx += n3;
-        }
-        cube_data.push(plane);
-    }
+    // Kept flat: [n1][n2][n3] with the last index changing fastest, as in the file
+    let cube_data = cube_data_flat;
+    let (n1, n2, n3) = (steps_number[0] as usize, steps_number[1] as usize, steps_number[2] as usize);
 
     // Create VolumeCube data
     let volume_cube = VolumeCube {
@@ -305,7 +291,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
         id: node_id,
         name: file_name.to_string(),
         type_id: "mircmd:chemistry:volume_cube".to_string(),
-        data: postcard::to_allocvec(&volume_cube)
+        data: super::super::types::encode(&volume_cube)
             .map_err(|e| format!("Failed to serialize volume cube: {}", e))?,
         children: vec![],
     };
@@ -315,7 +301,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
         id: node_id,
         name: "CubeMol".to_string(),
         type_id: "mircmd:chemistry:atomic_coordinates".to_string(),
-        data: postcard::to_allocvec(&coords)
+        data: super::super::types::encode(&coords)
             .map_err(|e| format!("Failed to serialize coordinates: {}", e))?,
         children: vec![],
     };

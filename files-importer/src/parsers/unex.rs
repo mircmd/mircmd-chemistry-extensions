@@ -3,7 +3,7 @@
 
 use regex::Regex;
 
-use super::super::bindings::mircmd::file_importer::types::{Node, NodeId, Tree};
+use super::super::types::{Node, NodeId, Tree};
 use super::super::periodic_table::get_element_by_symbol;
 use super::super::types::AtomicCoordinates;
 
@@ -133,7 +133,7 @@ fn parse_unex1x(content: &str, file_name: &str) -> Result<Tree, String> {
                 id: node_id,
                 name: format!("Set#{}", set_num),
                 type_id: "mircmd:chemistry:atomic_coordinates".to_string(),
-                data: postcard::to_allocvec(&coords)
+                data: super::super::types::encode(&coords)
                     .map_err(|e| format!("Failed to serialize coordinates: {}", e))?,
                 children: vec![],
             };
@@ -318,7 +318,7 @@ fn parse_unex2x(content: &str, file_name: &str) -> Result<Tree, String> {
                 id: node_id,
                 name: format!("Set#{}", set_num),
                 type_id: "mircmd:chemistry:atomic_coordinates".to_string(),
-                data: postcard::to_allocvec(&coords)
+                data: super::super::types::encode(&coords)
                     .map_err(|e| format!("Failed to serialize coordinates: {}", e))?,
                 children: vec![],
             };

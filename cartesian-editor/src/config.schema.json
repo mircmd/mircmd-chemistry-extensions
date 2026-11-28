@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "decimals": {
+      "type": "integer",
+      "title": "Decimals",
+      "description": "Number of decimal places to display",
+      "minimum": 1,
+      "maximum": 15,
+      "default": 6
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,21 @@
+[package]
+name = "cartesian-editor-extension"
+version = "4.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mircmd-chemistry-data = { path = "../chemistry-data" }
+mircmd-extension-sdk = { path = "../../mircmd-api-extensions/sdk" }
+egui = { version = "0.37.0", default-features = false, features = ["default_fonts"] }
+egui_extras = { version = "0.37.0", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+strip = true
