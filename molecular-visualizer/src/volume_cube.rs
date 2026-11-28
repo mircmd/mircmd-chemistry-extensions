@@ -1,7 +1,6 @@
 use super::isosurface::Isosurface;
 use super::types::Color;
 use crate::shared_lib::types::VolumeCube as VolumeCubeData;
-use crate::wgpu;
 
 pub struct VolumeCube {
     data: VolumeCubeData,

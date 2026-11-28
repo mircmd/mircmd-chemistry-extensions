@@ -11,7 +11,7 @@ pub mod transform;
 
 pub use camera::Camera;
 pub use char_instance_data::CharInstanceData;
-pub use font_atlas::{CharInfo, FontAtlas};
+pub use font_atlas::FontAtlas;
 pub use instance_buffer::InstanceBuffer;
 pub use instance_data::InstanceData;
 pub use math::matrix::Mat4;

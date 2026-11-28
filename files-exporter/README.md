@@ -1,9 +1,9 @@
 # Files Exporter
 
-Core WebAssembly module (`wasm32-unknown-unknown`) for Mir Commander's extension protocol v1,
-built with `mircmd-extension-sdk` (`mircmd-app/docs/wasm-extensions`). It has no WASI and no
-access to files: the host maps the object's data read-only into the module's memory and writes the
-output file itself.
+An executable for Mir Commander's process protocol v1 (`mircmd-app/docs/extensions/README.md`), built
+with `mircmd-extension-sdk` (`exporter::run`). The host asks it to export a node into a temporary file;
+the exporter reads the node's data in place from the host's shared memory (`Context::node_data`) and
+writes the file itself. The host replaces the target file only after a successful export.
 
 ## Supported formats
 
@@ -11,18 +11,10 @@ output file itself.
 | --- | --- | --- |
 | `xyz` | `.xyz` | `mircmd:chemistry:atomic_coordinates` |
 
-`formats()` returns the available formats. Each format has a unique ID, a
-display name, file suffixes, supported object type IDs and an optional settings
-schema. Settings schemas are JSON Schema objects serialized as JSON strings.
-Add more format descriptors and dispatch their IDs in `export` to support multiple
-formats in one extension. Compatibility belongs to each format, not to the
-extension as a whole.
-
-`export(format_id, settings, data)` receives the selected format ID, the settings
-serialized as a JSON object and the object's bytes, read in place from shared
-memory. It sends the output with `exporter::write` and returns a string error on
-failure. The host writes into a temporary file and replaces the target file only
-after a successful export.
+The formats are declared in `manifest.yaml` (`file_exporter.formats`): a unique ID, a display name,
+file suffixes, supported object types and the path of the settings schema inside the package. The host
+checks the settings against the schema before the export. To support another format, declare it in the
+manifest, add its schema to `schemas/` and dispatch its ID in `export` (`src/main.rs`).
 
 ## XYZ data and settings
 
@@ -32,7 +24,7 @@ without copying. Coordinates are in angstroms. Element
 numbers 1–118 and the importer's dummy atoms `-1` (`X`) and `-2` (`Q`) are
 supported. Non-finite coordinates and trailing bytes are rejected.
 
-`src/xyz.schema.json` describes the settings:
+`schemas/xyz.schema.json` describes the settings:
 
 - `title`: the single-line comment on the second line; default `""`.
 - `precision`: decimal places, from 0 to 16; default `14`.
@@ -43,13 +35,11 @@ invalid values and malformed data are rejected before opening the output file.
 ## Build, test and install
 
 ```sh
-make init
-make test
-make build
-make install
+make build     # cargo build --release
+make test      # cargo test
+make package   # target/package: manifest.yaml, bin/<platform>/files-exporter, schemas/
+make install   # target/package -> ~/.config/mircmd/extensions/mircmd/chemistry-files-exporter
 ```
 
-`make install` copies `manifest.yaml` and the compiled
-module as `extension.wasm` to
-`~/.config/mircmd/extensions/mircmd/chemistry-files-exporter`. Override
-`INSTALL_DIR` to use another location. Restart Mir Commander after installation.
+`<platform>` is the platform of the build machine: `macos-arm64`, `macos-x86_64`, `linux-arm64` or
+`linux-x86_64`. Override `INSTALL_DIR` to install elsewhere. Restart Mir Commander after installation.

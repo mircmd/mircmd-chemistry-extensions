@@ -1,18 +1,21 @@
 type: program
 protocol: v1
 metadata:
-  id: mircmd:chemistry:molecular_visualizer_gpu
-  name: Molecular Visualizer (GPU)
+  id: mircmd:chemistry:molecular_visualizer
+  name: Molecular Visualizer
   version: 1.0.0
   publisher: mircmd
-  description: 3D visualization of molecules and volume cubes on the GPU (wasi:webgpu).
+  description: 3D visualization of molecules, coordinate sets and volume cubes on the GPU.
+executable:
+  macos-arm64: bin/macos-arm64/molecular-visualizer
+  macos-x86_64: bin/macos-x86_64/molecular-visualizer
+  linux-arm64: bin/linux-arm64/molecular-visualizer
+  linux-x86_64: bin/linux-x86_64/molecular-visualizer
 program:
   supported_node_types:
     - mircmd:chemistry:atomic_coordinates
+    - mircmd:chemistry:atomic_coordinates_group
+    - mircmd:chemistry:molecule
     - mircmd:chemistry:volume_cube
-  surface: gpu
-  capabilities:
-    - project.read
-    - image.save
   control_panel:
     apply_for_all: true

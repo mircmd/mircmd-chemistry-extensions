@@ -1,4 +1,3 @@
-use crate::wgpu;
 use serde_json::Value;
 
 use crate::calculations::Atoms;
@@ -414,19 +413,19 @@ impl Molecule {
 
     // --- changes of the node -------------------------------------------------------------------------
     /// Applies changes made by other windows and keeps what the user did here (selection, cloaking,
-    /// labels, edited bonds), as far as the atoms stay. `changes`: JSON objects of the changing program,
-    /// empty if a change is not known; those not understood rebuild the bonds and add new atoms.
+    /// labels, edited bonds), as far as the atoms stay. `changes`: the details of each change, JSON objects
+    /// of the changing program or null if a change is not known; those not understood rebuild the bonds
+    /// and add new atoms.
     pub fn update(
         &mut self,
         data: AtomicCoordinates,
-        changes: &[String],
+        changes: &[Value],
         device: &wgpu::Device,
         font_atlas: &super::core::FontAtlas,
         config: &Config,
     ) -> Result<(), String> {
         let mut rebuild = false;
         for change in changes {
-            let change: Value = serde_json::from_str(change).unwrap_or(Value::Null);
             match change["action"].as_str() {
                 Some("remove_atoms") => {
                     let mut indices: Vec<usize> = change["indices"]
@@ -451,7 +450,7 @@ impl Molecule {
         let previous_count = self.atoms.len();
         self.data = data;
         self.sync_atoms(config)?;
-        let count_changed = previous_count != self.atoms.len() || changes.iter().any(|c| c.contains("remove_atoms"));
+        let count_changed = previous_count != self.atoms.len() || changes.iter().any(|c| c["action"] == "remove_atoms");
         if count_changed {
             self.recenter();
         }

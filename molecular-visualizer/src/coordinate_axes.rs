@@ -4,7 +4,6 @@ use super::core::{CharInstanceData, InstanceBuffer, InstanceData, Mat4, Quaterni
 use super::types::Color;
 use super::utils::get_model_matrix;
 use super::vertex_buffer::VertexBuffer;
-use crate::wgpu;
 
 struct Axis {
     direction: Vec3<f32>,

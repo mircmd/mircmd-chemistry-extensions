@@ -1,41 +1,54 @@
 // Copyright (c) 2026 Valery Vishnevskiy and Yury Vishnevskiy
 // Licensed under the Apache 2.0 License
 
-//! The editor as an SDK program with an egui interface.
+//! An egui interface as an SDK program.
 //!
-//! egui needs no OS, no GPU and no font files: it turns the interface into triangles and textures,
-//! and a small software rasterizer ([`raster`]) draws them into the host's frame. `EguiProgram`
-//! adapts an [`EguiApp`] to the SDK's `program::Program`: Qt's mouse, wheel and keys become egui
-//! events, egui's output becomes the frame. The control panel, shown by the host with Qt, passes
-//! through to the app.
+//! egui needs no GPU and no font files: it turns the interface into triangles and textures, and a
+//! small software rasterizer ([`raster`]) draws them into the host's frame. `EguiProgram` adapts an
+//! [`EguiApp`] to the SDK's `program::Program`: the host's pointer, wheel and keys become egui
+//! events, egui's output becomes the frame, copied text goes to the system clipboard. The control
+//! panel, shown by the host with Qt, passes through to the app.
 
 mod raster;
 
-use mircmd_extension_sdk::program::{Context, Frame, Modifiers, Mouse, Program};
 use egui::{Event, Key, PointerButton, Pos2, RawInput, Rect, Vec2};
+use mircmd_extension_sdk::input::{self, Button, KeyEvent, Pointer, PointerKind, Wheel};
+use mircmd_extension_sdk::program::{Program, Window};
+use mircmd_extension_sdk::{Frame, Level, TreeOp};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::time::Instant;
 
-pub trait EguiApp: Sized + 'static {
-    fn config_schema() -> Option<&'static str> {
-        None
-    }
+/// Points of scrolling per notch of the wheel.
+const POINTS_PER_NOTCH: f32 = 50.0;
 
-    fn new(context: Context, ctx: &egui::Context) -> Result<Self, String>;
+pub trait EguiApp: Sized {
+    fn open(window: &mut Window, ctx: &egui::Context) -> Result<Self, String>;
 
-    /// The node was changed by another window: `program::node_data()` shows the new data.
-    fn data_changed(&mut self, _details: Option<&str>) {}
+    /// The window's subtree has changed (another window changed the data, say).
+    fn tree_changed(&mut self, _window: &mut Window, _ops: &[TreeOp]) {}
 
     /// Builds the interface of a frame.
-    fn ui(&mut self, ui: &mut egui::Ui);
+    fn ui(&mut self, ui: &mut egui::Ui, window: &mut Window);
 
     /// The blocks of the control panel, see `Program::control_panel`.
-    fn control_panel(&self) -> Option<Value> {
+    fn control_panel(&mut self, _window: &mut Window) -> Option<Value> {
         None
     }
 
     /// An event of a widget of the control panel, see `Program::action`.
-    fn action(&mut self, _action: &str, _payload: &Value) {}
+    fn action(&mut self, _window: &mut Window, _action: &str, _payload: &Value) {}
+}
+
+/// What the windows of the process share: the system clipboard.
+pub struct Shared {
+    clipboard: Option<arboard::Clipboard>,
+}
+
+impl Shared {
+    fn paste(&mut self) -> Option<String> {
+        self.clipboard.as_mut()?.get_text().ok()
+    }
 }
 
 pub struct EguiProgram<A> {
@@ -43,67 +56,97 @@ pub struct EguiProgram<A> {
     ctx: egui::Context,
     textures: HashMap<egui::TextureId, raster::Texture>,
     events: Vec<Event>,
-    buttons: u32,
     dpr: f32,
     modifiers: egui::Modifiers,
+    focused: bool,
+    start: Instant,
 }
 
 impl<A> EguiProgram<A> {
     fn pos(&self, x: f32, y: f32) -> Pos2 {
         Pos2::new(x / self.dpr, y / self.dpr)
     }
+
+    fn set_modifiers(&mut self, modifiers: input::Modifiers) {
+        let modifiers = egui::Modifiers {
+            alt: modifiers.alt,
+            ctrl: modifiers.ctrl,
+            shift: modifiers.shift,
+            mac_cmd: cfg!(target_os = "macos") && modifiers.meta,
+            // the platform's shortcut key: Cmd on macOS, Ctrl elsewhere
+            command: modifiers.command(),
+        };
+        if modifiers != self.modifiers {
+            self.modifiers = modifiers;
+            self.events.push(Event::ModifiersChanged(modifiers));
+        }
+    }
 }
 
-const BUTTONS: [(u32, PointerButton); 3] = [(1, PointerButton::Primary), (2, PointerButton::Secondary), (4, PointerButton::Middle)];
+fn pointer_button(button: Button) -> PointerButton {
+    match button {
+        Button::Left => PointerButton::Primary,
+        Button::Right => PointerButton::Secondary,
+        Button::Middle => PointerButton::Middle,
+    }
+}
 
 impl<A: EguiApp> Program for EguiProgram<A> {
-    fn config_schema() -> Option<&'static str> {
-        A::config_schema()
+    type Shared = Shared;
+
+    fn shared() -> Result<Shared, String> {
+        // without a clipboard (no display server, say) copy and paste do nothing; stderr goes to the
+        // host's log
+        let clipboard = match arboard::Clipboard::new() {
+            Ok(clipboard) => Some(clipboard),
+            Err(error) => {
+                eprintln!("no system clipboard: {error}");
+                None
+            }
+        };
+        Ok(Shared { clipboard })
     }
 
-    fn new(context: Context) -> Result<Self, String> {
+    fn open(_shared: &mut Shared, window: &mut Window) -> Result<Self, String> {
         let ctx = egui::Context::default();
-        let app = A::new(context, &ctx)?;
+        let app = A::open(window, &ctx)?;
         Ok(EguiProgram {
             app,
             ctx,
             textures: HashMap::new(),
             events: Vec::new(),
-            buttons: 0,
             dpr: 1.0,
             modifiers: egui::Modifiers::NONE,
+            focused: true,
+            start: Instant::now(),
         })
     }
 
-    fn data_changed(&mut self, details: Option<&str>) {
-        self.app.data_changed(details);
-    }
-
-    fn control_panel(&self) -> Option<Value> {
-        self.app.control_panel()
-    }
-
-    fn action(&mut self, action: &str, payload: &Value) {
-        self.app.action(action, payload);
-    }
-
-    fn render(&mut self, frame: Frame<'_>) -> u32 {
+    fn render(&mut self, shared: &mut Shared, window: &mut Window, frame: &mut Frame) -> u32 {
         let dpr = frame.dpr.max(0.5);
         self.dpr = dpr;
         let size = Vec2::new(frame.width as f32 / dpr, frame.height as f32 / dpr);
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             max_texture_side: Some(4096),
-            time: Some(mircmd_extension_sdk::time()),
+            time: Some(self.start.elapsed().as_secs_f64()),
             events: std::mem::take(&mut self.events),
-            focused: true,
+            focused: self.focused,
             ..Default::default()
         };
         input.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(dpr);
 
         let app = &mut self.app;
-        let output = self.ctx.run_ui(input, |ui| app.ui(ui));
+        let output = self.ctx.run_ui(input, |ui| app.ui(ui, window));
 
+        for command in &output.platform_output.commands {
+            if let egui::OutputCommand::CopyText(text) = command
+                && let Some(clipboard) = shared.clipboard.as_mut()
+                && let Err(error) = clipboard.set_text(text.clone())
+            {
+                window.log(Level::Warning, &format!("Cannot copy to the clipboard: {error}"));
+            }
+        }
         raster::set_textures(&mut self.textures, &output.textures_delta);
         let primitives = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         raster::paint(frame.pixels, frame.width, frame.height, output.pixels_per_point, &primitives, &self.textures);
@@ -115,84 +158,111 @@ impl<A: EguiApp> Program for EguiProgram<A> {
         }
     }
 
-    fn mouse(&mut self, kind: Mouse, x: f32, y: f32, buttons: u32, _modifiers: Modifiers) {
-        let pos = self.pos(x, y);
-        self.events.push(Event::PointerMoved(pos));
-        // Qt sends a double click instead of the second press; egui detects double clicks itself
-        let (before, after) = (self.buttons, if kind == Mouse::DoubleClick { buttons | 1 } else { buttons });
-        for (bit, button) in BUTTONS {
-            let pressed = matches!(kind, Mouse::Press | Mouse::DoubleClick)
-                && after & bit != 0
-                && (before & bit == 0 || kind == Mouse::DoubleClick);
-            let released = kind == Mouse::Release && before & bit != 0 && after & bit == 0;
-            if pressed || released {
-                self.events.push(Event::PointerButton { pos, button, pressed, modifiers: self.modifiers });
-            }
-        }
-        self.buttons = after;
+    fn tree_changed(&mut self, _shared: &mut Shared, window: &mut Window, ops: &[TreeOp]) {
+        self.app.tree_changed(window, ops);
     }
 
-    fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, _modifiers: Modifiers) {
-        let pos = self.pos(x, y);
+    fn pointer(&mut self, _shared: &mut Shared, _window: &mut Window, event: &Pointer) {
+        self.set_modifiers(event.modifiers);
+        let pos = self.pos(event.x, event.y);
+        if event.kind == PointerKind::Leave {
+            self.events.push(Event::PointerGone);
+            return;
+        }
         self.events.push(Event::PointerMoved(pos));
+        // a double click comes instead of the second press; egui detects double clicks itself
+        let pressed = match event.kind {
+            PointerKind::Press | PointerKind::DoubleClick => true,
+            PointerKind::Release => false,
+            PointerKind::Move | PointerKind::Leave => return,
+        };
+        if let Some(button) = event.button {
+            let button = pointer_button(button);
+            self.events.push(Event::PointerButton { pos, button, pressed, modifiers: self.modifiers });
+        }
+    }
+
+    fn wheel(&mut self, _shared: &mut Shared, _window: &mut Window, event: &Wheel) {
+        self.set_modifiers(event.modifiers);
+        let pos = self.pos(event.x, event.y);
+        self.events.push(Event::PointerMoved(pos));
+        // a touchpad's pixels when it reports them, else the notches of the wheel
+        let delta = if event.px != 0.0 || event.py != 0.0 {
+            Vec2::new(event.px, event.py) / self.dpr
+        } else {
+            Vec2::new(event.dx, event.dy) * POINTS_PER_NOTCH
+        };
         self.events.push(Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
-            delta: Vec2::new(dx, dy) / 120.0 * 50.0,
+            delta,
             phase: egui::TouchPhase::Move,
             source: egui::MouseWheelSource::Unknown,
             modifiers: self.modifiers,
         });
     }
 
-    fn key(&mut self, pressed: bool, key: u32, modifiers: Modifiers, text: &str) {
-        // Qt reports Cmd as Control on macOS; egui's `command` is the platform's shortcut key
-        let mods = egui::Modifiers {
-            alt: modifiers.alt,
-            ctrl: modifiers.ctrl,
-            shift: modifiers.shift,
-            mac_cmd: false,
-            command: modifiers.ctrl,
-        };
-        if mods != self.modifiers {
-            self.modifiers = mods;
-            self.events.push(Event::ModifiersChanged(mods));
-        }
-        if let Some(key) = qt_key(key) {
-            self.events.push(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: mods });
-            if pressed && mods.command {
+    fn key(&mut self, shared: &mut Shared, _window: &mut Window, event: &KeyEvent) {
+        self.set_modifiers(event.modifiers);
+        let mods = self.modifiers;
+        if let Some(key) = egui_key(&event.key) {
+            self.events.push(Event::Key { key, physical_key: None, pressed: event.pressed, repeat: event.repeat, modifiers: mods });
+            if event.pressed && mods.command {
                 match key {
                     Key::C => self.events.push(Event::Copy),
                     Key::X => self.events.push(Event::Cut),
+                    Key::V => {
+                        if let Some(text) = shared.paste() {
+                            self.events.push(Event::Paste(text));
+                        }
+                    }
                     _ => {}
                 }
             }
         }
-        if pressed && !mods.command && !text.is_empty() && !text.chars().any(char::is_control) {
-            self.events.push(Event::Text(text.into()));
+        let text = &event.text;
+        if event.pressed && !mods.command && !text.is_empty() && !text.chars().any(char::is_control) {
+            self.events.push(Event::Text(text.clone()));
         }
+    }
+
+    fn focus(&mut self, _shared: &mut Shared, _window: &mut Window, focused: bool) {
+        self.focused = focused;
+        self.events.push(Event::WindowFocused(focused));
+        if !focused {
+            // the releases of the held keys will not come
+            self.set_modifiers(input::Modifiers::NONE);
+        }
+    }
+
+    fn control_panel(&mut self, _shared: &mut Shared, window: &mut Window) -> Option<Value> {
+        self.app.control_panel(window)
+    }
+
+    fn action(&mut self, _shared: &mut Shared, window: &mut Window, action: &str, payload: &Value) {
+        self.app.action(window, action, payload);
     }
 }
 
-fn qt_key(code: u32) -> Option<Key> {
-    Some(match code {
-        0x0100_0000 => Key::Escape,
-        0x0100_0001 | 0x0100_0002 => Key::Tab,
-        0x0100_0003 => Key::Backspace,
-        0x0100_0004 | 0x0100_0005 => Key::Enter,
-        0x0100_0007 => Key::Delete,
-        0x0100_0010 => Key::Home,
-        0x0100_0011 => Key::End,
-        0x0100_0012 => Key::ArrowLeft,
-        0x0100_0013 => Key::ArrowUp,
-        0x0100_0014 => Key::ArrowRight,
-        0x0100_0015 => Key::ArrowDown,
-        0x0100_0016 => Key::PageUp,
-        0x0100_0017 => Key::PageDown,
-        0x0100_0031 => Key::F2,
-        0x20 => Key::Space,
-        0x30..=0x39 | 0x41..=0x5A => return Key::from_name(&char::from(code as u8).to_string()),
-        0x2D => Key::Minus,
-        0x2E => Key::Period,
-        _ => return None,
+/// egui's key for a key the host names as W3C does.
+fn egui_key(key: &input::Key) -> Option<Key> {
+    use input::Key as K;
+    Some(match key {
+        K::Character(text) => return Key::from_name(text),
+        K::Escape => Key::Escape,
+        K::Tab => Key::Tab,
+        K::Backspace => Key::Backspace,
+        K::Enter => Key::Enter,
+        K::Insert => Key::Insert,
+        K::Delete => Key::Delete,
+        K::Home => Key::Home,
+        K::End => Key::End,
+        K::PageUp => Key::PageUp,
+        K::PageDown => Key::PageDown,
+        K::ArrowLeft => Key::ArrowLeft,
+        K::ArrowUp => Key::ArrowUp,
+        K::ArrowRight => Key::ArrowRight,
+        K::ArrowDown => Key::ArrowDown,
+        K::F(_) => return Key::from_name(&key.name()),
+        K::Shift | K::Control | K::Alt | K::Meta | K::CapsLock | K::Unidentified => return None,
     })
 }

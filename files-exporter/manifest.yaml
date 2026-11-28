@@ -6,3 +6,15 @@ metadata:
   version: 2.0.0
   publisher: mircmd
   description: Exports atomic coordinates to XYZ
+executable:
+  macos-arm64: bin/macos-arm64/files-exporter
+  macos-x86_64: bin/macos-x86_64/files-exporter
+  linux-arm64: bin/linux-arm64/files-exporter
+  linux-x86_64: bin/linux-x86_64/files-exporter
+file_exporter:
+  formats:
+    - id: xyz
+      name: XYZ
+      extensions: [xyz]
+      supported_node_types: [mircmd:chemistry:atomic_coordinates]
+      settings_schema: schemas/xyz.schema.json

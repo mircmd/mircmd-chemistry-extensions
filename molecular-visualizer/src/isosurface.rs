@@ -5,7 +5,6 @@ use super::types::Color;
 use super::utils::get_model_matrix;
 use super::vertex_buffer::VertexBuffer;
 use crate::shared_lib::types::VolumeCube as VolumeCubeData;
-use crate::wgpu;
 use wgpu::util::DeviceExt;
 
 pub const BOHR2ANGSTROM: f32 = 0.529177210903;

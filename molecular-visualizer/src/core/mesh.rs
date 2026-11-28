@@ -1,4 +1,3 @@
-use crate::wgpu;
 use bytemuck::{Pod, Zeroable};
 
 #[repr(C)]

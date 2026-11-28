@@ -1,20 +1,4 @@
 use super::types::Color;
-use crate::wgpu;
-
-pub fn padded_bytes_per_row(width: u32) -> u32 {
-    let unpadded = width.saturating_mul(4);
-    unpadded.div_ceil(256) * 256
-}
-
-pub fn unpad_rows(src: &[u8], width: u32, height: u32, bytes_per_row: u32) -> Vec<u8> {
-    let row_bytes = (width as usize) * 4;
-    let mut pixels = Vec::with_capacity(row_bytes * height as usize);
-    for y in 0..height as usize {
-        let start = y * bytes_per_row as usize;
-        pixels.extend_from_slice(&src[start..start + row_bytes]);
-    }
-    pixels
-}
 
 pub fn swizzle_bgra_to_rgba(pixels: &mut [u8]) {
     for chunk in pixels.chunks_exact_mut(4) {

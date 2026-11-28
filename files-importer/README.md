@@ -2,10 +2,15 @@
 
 Can import molecular data from a wide variety of computational chemistry and molecular modeling file formats.
 
-A core WebAssembly module (`wasm32-unknown-unknown`, protocol v1, `mircmd-extension-sdk`). The host maps
-the file read-only into the module's memory and the parsers read it in place; the module has no access
-to files. Every node is handed to the host with `importer::add_node`, already in its binary layout
-(`../chemistry-data`), and the host keeps it in shared memory.
+An executable for Mir Commander's process protocol v1 (`mircmd-app/docs/extensions/README.md`), built
+with `mircmd-extension-sdk` (`importer::run`). The host asks it to import a file by path; the importer
+reads the file, the parsers recognise the format by the content (a file in another format is
+`not_mine`) and every node is handed to the host with `Context::add_node`, already in its binary layout
+(`../chemistry-data`). The SDK packs the nodes' data into staging buffers that become the host's shared
+memory.
+
+`file_importer.extensions` in `manifest.yaml` lists the usual extensions of these formats; they only
+make the host try this importer first.
 
 ## Supported formats
 
@@ -26,3 +31,15 @@ to files. Every node is handed to the host with `importer::add_node`, already in
 ### `mircmd:chemistry:unex`
 
 ### `mircmd:chemistry:volume_cube`
+
+## Build, test and install
+
+```sh
+make build     # cargo build --release
+make test      # cargo test
+make package   # target/package: manifest.yaml, bin/<platform>/files-importer
+make install   # target/package -> ~/.config/mircmd/extensions/mircmd/chemistry-files-importer
+```
+
+`<platform>` is the platform of the build machine: `macos-arm64`, `macos-x86_64`, `linux-arm64` or
+`linux-x86_64`. Override `INSTALL_DIR` to install elsewhere.

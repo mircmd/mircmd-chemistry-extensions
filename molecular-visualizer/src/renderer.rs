@@ -1,6 +1,5 @@
 use super::core::{CharInstanceData, FontAtlas, InstanceData, Vertex};
 use super::smaa::DownsamplePass;
-use crate::wgpu;
 use wgpu::util::DeviceExt;
 
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;

@@ -1,5 +1,6 @@
 use mircmd_chemistry_data::atomic_coordinates::{self, Layout, View};
 use serde::Deserialize;
+use serde_json::Value;
 use std::fmt::Write;
 
 #[derive(Deserialize)]
@@ -59,15 +60,16 @@ fn validate(coordinates: &View, settings: &Settings) -> Result<(), String> {
     Ok(())
 }
 
-/// `data` is the node's data, read in place (it is mapped from shared memory).
-pub fn render(data: &[u8], settings: &str) -> Result<String, String> {
+/// `data` is the node's data, read in place (it is mapped from shared memory); `settings` is a
+/// JSON object valid against schemas/xyz.schema.json, missing values take the defaults.
+pub fn render(data: &[u8], settings: &Value) -> Result<String, String> {
     let coordinates = atomic_coordinates::view(data)?;
     if !data.is_empty() && data.len() != Layout::new(coordinates.len()).size {
         return Err("Unexpected trailing bytes in atomic coordinates".into());
     }
-    let settings: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(settings).map_err(|error| format!("Invalid XYZ settings: {error}"))?;
-    let settings: Settings = serde_json::from_value(serde_json::Value::Object(settings))
+    // an object, not a list: serde would read a struct from a list too
+    let settings = settings.as_object().ok_or("Invalid XYZ settings: not an object")?;
+    let settings: Settings = serde_json::from_value(Value::Object(settings.clone()))
         .map_err(|error| format!("Invalid XYZ settings: {error}"))?;
     validate(&coordinates, &settings)?;
     let mut output = format!("{}\n{}\n", coordinates.atomic_num.len(), settings.title);
@@ -102,7 +104,7 @@ mod tests {
     fn render_bytes(bytes: &[u8], settings: &str) -> Result<String, String> {
         let words = aligned(bytes);
         let data = unsafe { std::slice::from_raw_parts(words.as_ptr() as *const u8, bytes.len()) };
-        render(data, settings)
+        render(data, &serde_json::from_str(settings).unwrap())
     }
 
     fn atom(number: i32, x: f64) -> Vec<u8> {

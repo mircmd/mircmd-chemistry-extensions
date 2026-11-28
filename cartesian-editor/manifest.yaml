@@ -6,12 +6,15 @@ metadata:
   version: 4.0.0
   publisher: mircmd
   description: Powerful editor for manipulating atomic coordinates with precision and ease.
+executable:
+  macos-arm64: bin/macos-arm64/cartesian-editor
+  macos-x86_64: bin/macos-x86_64/cartesian-editor
+  linux-arm64: bin/linux-arm64/cartesian-editor
+  linux-x86_64: bin/linux-x86_64/cartesian-editor
 program:
   supported_node_types:
     - mircmd:chemistry:atomic_coordinates
-  surface: frame
   capabilities:
-    - project.read
     - project.write
   control_panel:
     apply_for_all: true

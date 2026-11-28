@@ -10,12 +10,12 @@
 
 use crate::elements;
 use mircmd_chemistry_data::atomic_coordinates::{self, Layout, View};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::ops::RangeInclusive;
 
-pub const CONFIG_SCHEMA: &str = include_str!("config.schema.json");
 pub const DECIMALS: RangeInclusive<usize> = 1..=15;
+/// The number of decimals of a new window; the control panel changes it.
+const DEFAULT_DECIMALS: usize = 6;
 
 /// The node being edited, as the host provides it.
 pub trait Host {
@@ -44,18 +44,6 @@ impl Column {
             Column::Z => Some(2),
             _ => None,
         }
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct Config {
-    decimals: usize,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self { decimals: 6 }
     }
 }
 
@@ -105,12 +93,8 @@ pub struct Editor {
 }
 
 impl Editor {
-    pub fn new(config: &Value, atoms: usize) -> Result<Self, String> {
-        let config: Config = serde_json::from_value(config.clone()).map_err(|e| format!("Invalid configuration: {e}"))?;
-        if !DECIMALS.contains(&config.decimals) {
-            return Err(format!("Decimals must be between {} and {}", DECIMALS.start(), DECIMALS.end()));
-        }
-        Ok(Self { rows: (0..atoms).collect(), decimals: config.decimals, draft: Draft::default(), error: String::new() })
+    pub fn new(atoms: usize) -> Self {
+        Self { rows: (0..atoms).collect(), decimals: DEFAULT_DECIMALS, draft: Draft::default(), error: String::new() }
     }
 
     pub fn rows(&self) -> usize {
@@ -306,7 +290,7 @@ mod tests {
 
     fn water() -> (Editor, MockHost) {
         let bytes = atomic_coordinates::encode(&[8, 1, 1], &[0.0, 0.76, -0.76], &[0.0, 0.59, 0.59], &[0.0; 3]).unwrap();
-        (Editor::new(&json!({}), 3).unwrap(), MockHost::new(&bytes))
+        (Editor::new(3), MockHost::new(&bytes))
     }
 
     #[test]

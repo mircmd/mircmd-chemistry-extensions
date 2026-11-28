@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Valery Vishnevskiy and Yury Vishnevskiy
 // Licensed under the Apache 2.0 License
 
-//! The context menu, which the host shows with Qt: the items as in the Python visualizer, except
-//! "Coordinates set", which waits for a new logic of moving between the nodes of the project.
+//! The context menu, which the host shows with Qt: the items as in the Python visualizer. A shortcut
+//! is `Mod+<key>` (Cmd on macOS, Ctrl elsewhere) or a key, named as the host's `key` events name it.
 
 use serde_json::{Value, json};
 
@@ -39,11 +39,11 @@ pub(super) fn items() -> Value {
                     "Hide labels for selected atoms"
                 ),
                 separator(),
-                action("labels_toggle_all", "Toggle all", "l", "Toggle labels for all atoms"),
+                action("labels_toggle_all", "Toggle all", "L", "Toggle labels for all atoms"),
                 action(
                     "labels_toggle_selected",
                     "Toggle selected",
-                    "ctrl+l",
+                    "Mod+L",
                     "Toggle labels for selected atoms"
                 ),
             ],
@@ -61,7 +61,7 @@ pub(super) fn items() -> Value {
                 action(
                     "bonds_toggle",
                     "Toggle selected",
-                    "b",
+                    "B",
                     "Add new or remove existing bonds between selected atoms"
                 ),
                 action(
@@ -89,7 +89,7 @@ pub(super) fn items() -> Value {
             vec![
                 action("select_all", "Select all atoms", "", ""),
                 action("select_none", "Unselect all atoms", "", ""),
-                action("select_toggle", "Toggle all atoms", "ctrl+a", ""),
+                action("select_toggle", "Toggle all atoms", "Mod+A", ""),
             ],
         ),
         submenu(
@@ -122,7 +122,7 @@ pub(super) fn items() -> Value {
                 action(
                     "calc_auto",
                     "Auto parameter",
-                    "p",
+                    "P",
                     "Interatomic distance, angle or torsion angle if two, three or four atoms are selected",
                 ),
                 action(
@@ -140,18 +140,25 @@ pub(super) fn items() -> Value {
                 action("cloak_not_selected", "Cloak all not selected", "", ""),
                 action("cloak_h", "Cloak all H atoms", "", ""),
                 action("cloak_not_selected_h", "Cloak not selected H atoms", "", ""),
-                action("cloak_toggle_h", "Toggle all H atoms", "h", ""),
+                action("cloak_toggle_h", "Toggle all H atoms", "H", ""),
                 action("cloak_by_type", "Cloak atoms by type...", "", ""),
                 separator(),
                 action("uncloak_all", "Uncloak all", "", ""),
             ],
         ),
+        submenu(
+            "Coordinates set",
+            vec![
+                action("coordinates_next", "Next", "Mod+ArrowRight", ""),
+                action("coordinates_prev", "Previous", "Mod+ArrowLeft", ""),
+            ],
+        ),
         separator(),
-        action("save_image", "Save image...", "s", ""),
+        action("save_image", "Save image...", "S", ""),
         separator(),
-        action("style_next", "Next style", "ctrl+down", ""),
-        action("style_prev", "Previous style", "ctrl+up", ""),
+        action("style_next", "Next style", "Mod+ArrowDown", ""),
+        action("style_prev", "Previous style", "Mod+ArrowUp", ""),
         separator(),
-        action("toggle_projection", "Toggle projection", "ctrl+p", ""),
+        action("toggle_projection", "Toggle projection", "Mod+P", ""),
     ])
 }

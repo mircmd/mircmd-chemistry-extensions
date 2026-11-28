@@ -3,17 +3,21 @@ name = "molecular-visualizer-extension"
 version = "1.0.0"
 edition = "2024"
 
-# A program component (wasm32-wasip2) drawing molecules and volume cubes through wasi:webgpu.
-[lib]
-crate-type = ["cdylib"]
+# A program drawing molecules and volume cubes with wgpu into offscreen textures read back into the
+# window's frame.
+[[bin]]
+name = "molecular-visualizer"
+path = "src/main.rs"
 
 [dependencies]
 ab_glyph = "0.2.32"
 bytemuck = { version = "1.21", features = ["derive"] }
 mircmd-chemistry-data = { path = "../chemistry-data" }
+mircmd-extension-sdk = { path = "../../mircmd-api-extensions/sdk", features = ["wgpu"] }
 num-traits = "0.2.19"
+pollster = "1.0"
 serde_json = "1.0"
-wit-bindgen = "0.51"
+wgpu = "28"
 
 [profile.release]
 opt-level = 3

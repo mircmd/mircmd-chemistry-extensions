@@ -1,5 +1,4 @@
 use super::core::Mesh;
-use crate::wgpu;
 use wgpu::util::DeviceExt;
 
 const MAX_BUFFER_BYTES: u64 = 256 * 1024 * 1024;

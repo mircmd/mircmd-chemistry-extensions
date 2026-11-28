@@ -1,5 +1,4 @@
 use super::super::types::Color;
-use crate::wgpu;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 

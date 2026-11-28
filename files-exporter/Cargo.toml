@@ -3,8 +3,9 @@ name = "files-exporter-extension"
 version = "2.0.0"
 edition = "2024"
 
-[lib]
-crate-type = ["cdylib", "rlib"]
+[[bin]]
+name = "files-exporter"
+path = "src/main.rs"
 
 [dependencies]
 mircmd-chemistry-data = { path = "../chemistry-data" }

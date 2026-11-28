@@ -6,3 +6,11 @@ metadata:
   version: 2.0.0
   publisher: mircmd
   description: Imports XYZ, Cube, UNEX, CFOUR, MDL Mol V2000, Gaussian/FChk, ORCA, Psi4, Q-Chem, NWChem, xTB, GAMESS/UK/DAT, Turbomole, Molpro, Molcas, ADF, DALTON, Jaguar, MOPAC and CJSON
+executable:
+  macos-arm64: bin/macos-arm64/files-importer
+  macos-x86_64: bin/macos-x86_64/files-importer
+  linux-arm64: bin/linux-arm64/files-importer
+  linux-x86_64: bin/linux-x86_64/files-importer
+file_importer:
+  # the formats are recognised by the content; these extensions only make the host try this importer first
+  extensions: [.xyz, .cube, .cub, .mol, .log, .out, .fchk, .fch, .cjson, .dat]

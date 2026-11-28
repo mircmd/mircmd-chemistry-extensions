@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Valery Vishnevskiy and Yury Vishnevskiy
 // Licensed under the Apache 2.0 License
 
-//! The visualizer's input, built from the node's bytes in the layouts of mircmd-chemistry-data.
-//! The bytes are a copy the host gave (`node.read`): the visualizer turns them into GPU buffers anyway.
+//! The visualizer's input, built from the node's bytes in the layouts of mircmd-chemistry-data. The
+//! bytes are read in place from the host's shared memory; the visualizer keeps its own copy, since it
+//! turns the atoms into GPU buffers and the cube into meshes anyway.
 
 use mircmd_chemistry_data::{atomic_coordinates, volume_cube};
 
+#[derive(Default)]
 pub struct AtomicCoordinates {
     pub atomic_num: Vec<i32>,
     pub x: Vec<f64>,
@@ -15,8 +17,7 @@ pub struct AtomicCoordinates {
 
 impl AtomicCoordinates {
     pub fn from_layout(data: &[u8]) -> Result<Self, String> {
-        let words = aligned(data);
-        let view = atomic_coordinates::view(as_bytes(&words, data.len()))?;
+        let view = atomic_coordinates::view(data)?;
         Ok(Self {
             atomic_num: view.atomic_num.to_vec(),
             x: view.x.to_vec(),
@@ -38,8 +39,7 @@ pub struct VolumeCube {
 
 impl VolumeCube {
     pub fn from_layout(data: &[u8]) -> Result<Self, String> {
-        let words = aligned(data);
-        let view = volume_cube::view(as_bytes(&words, data.len()))?;
+        let view = volume_cube::view(data)?;
         let [nx, ny, nz] = view.dims;
         let cube_data = (0..nx)
             .map(|x| {
@@ -57,17 +57,4 @@ impl VolumeCube {
             cube_data,
         })
     }
-}
-
-/// The layouts are read in place where they are aligned; a copied Vec<u8> may not be.
-fn aligned(bytes: &[u8]) -> Vec<u64> {
-    let mut words = vec![0u64; bytes.len().div_ceil(8)];
-    // SAFETY: the words cover at least bytes.len() bytes.
-    unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), words.as_mut_ptr() as *mut u8, bytes.len()) };
-    words
-}
-
-fn as_bytes(words: &[u64], len: usize) -> &[u8] {
-    // SAFETY: a u64 slice is readable as bytes; len never exceeds its size.
-    unsafe { std::slice::from_raw_parts(words.as_ptr() as *const u8, len) }
 }

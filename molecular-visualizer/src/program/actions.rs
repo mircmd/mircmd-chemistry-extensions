@@ -4,32 +4,32 @@
 //! What the events of the control panel, the context menu and the dialogs do: `"<id>:<action>"` and a
 //! payload with the value of the widget. As in the Python visualizer.
 
-use serde_json::Value;
+use mircmd_extension_sdk::Channel;
+use mircmd_extension_sdk::program::Window;
+use serde_json::{Value, json};
 
 use super::{Visualizer, dialogs, panel, send_panel_patch};
 use crate::calculations::Atoms;
 use crate::core::Vec3;
-use crate::mircmd::gpu::{node, ui};
-use crate::scene;
 use crate::shared_lib::periodic_table::get_element_by_symbol;
 use crate::types::Color;
 
 const ATOM_H: i32 = 1;
 
-pub(super) async fn apply(v: &mut Visualizer, action: &str, payload: &Value) {
+pub(super) fn apply(v: &mut Visualizer, window: &mut Window, action: &str, payload: &Value) {
     let Some((id, kind)) = action.split_once(':') else {
         return;
     };
     // the widgets of a dialog are not in the panel, and the panel's values are not sent for them
     if id.starts_with("dialog_") || id.ends_with("_dialog") {
-        dialog_action(v, id, kind, payload).await;
+        dialog_action(v, window, id, kind, payload);
         return;
     }
     let groups_before = tree_rows(v);
-    let mut operations = match apply_action(v, id, payload).await {
+    let mut operations = match apply_action(v, window, id, payload) {
         Ok(operations) => operations,
         Err(error) => {
-            ui::notify(0, &format!("Molecular Visualizer: {error}"));
+            window.notify(Channel::Console, &format!("Molecular Visualizer: {error}"));
             return;
         }
     };
@@ -38,7 +38,7 @@ pub(super) async fn apply(v: &mut Visualizer, action: &str, payload: &Value) {
         operations.extend(panel::tree_changed(v, groups_before));
     }
     operations.extend(panel::values(v, id));
-    send_panel_patch(operations);
+    send_panel_patch(window, operations);
 }
 
 fn tree_rows(v: &Visualizer) -> usize {
@@ -48,7 +48,7 @@ fn tree_rows(v: &Visualizer) -> usize {
         .map_or(0, |cube| cube.isosurface_groups().len())
 }
 
-async fn apply_action(v: &mut Visualizer, id: &str, payload: &Value) -> Result<Vec<Value>, String> {
+fn apply_action(v: &mut Visualizer, window: &mut Window, id: &str, payload: &Value) -> Result<Vec<Value>, String> {
     let value = &payload[id];
     let checked = value.as_str() == Some("checked");
     let number = value.as_f64();
@@ -136,21 +136,24 @@ async fn apply_action(v: &mut Visualizer, id: &str, payload: &Value) -> Result<V
         "bonds_dynamic" => {
             let tolerance = settings.style.geom_bond_tolerance;
             v.dialog.tolerance_before = v.scene.molecule.as_ref().map_or(tolerance, |m| m.geom_bond_tolerance);
-            ui::dialog(&dialogs::build_bonds(tolerance).to_string());
+            window.dialog(&dialogs::build_bonds(tolerance));
         }
         // --- selection ---
         "select_all" => v.scene.edit_molecule(&device, settings, |m| m.select_all(true)),
         "select_none" => v.scene.edit_molecule(&device, settings, |m| m.select_all(false)),
         "select_toggle" => v.scene.edit_molecule(&device, settings, |m| m.toggle_select_all()),
         // --- calculations ---
-        "calc_distance" => calculate(v, "Interatomic distance", |atoms| atoms.distance()),
-        "calc_angle" => calculate(v, "Angle", |atoms| atoms.angle()),
-        "calc_torsion" => calculate(v, "Torsion angle", |atoms| atoms.torsion()),
-        "calc_oop" => calculate(v, "Out-of-plane angle", |atoms| atoms.out_of_plane()),
-        "calc_auto" => calculate(v, "Auto geometrical parameter", |atoms| atoms.auto()),
+        "calc_distance" => calculate(v, window, "Interatomic distance", |atoms| atoms.distance()),
+        "calc_angle" => calculate(v, window, "Angle", |atoms| atoms.angle()),
+        "calc_torsion" => calculate(v, window, "Torsion angle", |atoms| atoms.torsion()),
+        "calc_oop" => calculate(v, window, "Out-of-plane angle", |atoms| atoms.out_of_plane()),
+        "calc_auto" => calculate(v, window, "Auto geometrical parameter", |atoms| atoms.auto()),
         "calc_fragments" => match &v.scene.molecule {
-            Some(molecule) => ui::notify(0, &molecule.calculation().all_parameters(molecule.bond_pairs())),
-            None => ui::message_box(&dialogs::error("All parameters", "No molecules found!").to_string()),
+            Some(molecule) => window.notify(
+                Channel::Console,
+                &molecule.calculation().all_parameters(molecule.bond_pairs()),
+            ),
+            None => window.message_box(&dialogs::error("All parameters", "No molecules found!")),
         },
         // --- cloaking ---
         "cloak_selected" => v.scene.edit_molecule(&device, settings, |m| m.cloak(|a| a.selected)),
@@ -165,7 +168,18 @@ async fn apply_action(v: &mut Visualizer, id: &str, payload: &Value) -> Result<V
         }
         "cloak_toggle_h" => v.scene.edit_molecule(&device, settings, |m| m.toggle_cloak_h()),
         "uncloak_all" => v.scene.edit_molecule(&device, settings, |m| m.uncloak_all()),
-        "cloak_by_type" => ui::dialog(&dialogs::cloak_by_type().to_string()),
+        "cloak_by_type" => window.dialog(&dialogs::cloak_by_type()),
+        // --- the coordinate sets ---
+        "coordinates_next" => {
+            if v.navigation.next() {
+                v.coordinates_shown(window);
+            }
+        }
+        "coordinates_prev" => {
+            if v.navigation.previous() {
+                v.coordinates_shown(window);
+            }
+        }
         // --- style and projection ---
         "style" => {
             settings.set_style(value.as_str().unwrap_or_default());
@@ -209,20 +223,20 @@ async fn apply_action(v: &mut Visualizer, id: &str, payload: &Value) -> Result<V
             let path = v
                 .panel
                 .image_path
-                .replace("%n", &sanitize_filename(&node::full_name()))
+                .replace("%n", &sanitize_filename(&shown_name(v, window)))
                 .replace("%i", &format!("{:06}", v.panel.image_index + instance));
             let (background, crop) = (v.panel.image_background, v.panel.image_crop);
-            save_image(v, width, height, background, crop, &path).await;
+            save_image(v, window, width, height, background, crop, &path);
         }
         "save_image" => {
-            let name = node::full_name();
+            let name = shown_name(v, window);
             let name = name.rsplit('/').next().unwrap_or_default();
             let path = format!("{}.png", sanitize_filename(name));
             let (width, height) = (v.config.width, v.config.height);
             v.dialog.image_ratio = width as f64 / height.max(1) as f64;
             let background = v.settings.style.background_color;
             let background = Color::new(background.r, background.g, background.b, 0.0);
-            ui::dialog(&dialogs::save_image(width, height, background, &path).to_string());
+            window.dialog(&dialogs::save_image(width, height, background, &path));
         }
         // --- the coordinate axes ---
         "axes_visible" => v.scene.coordinate_axes.set_visible(checked),
@@ -278,7 +292,7 @@ fn other_action(v: &mut Visualizer, id: &str, value: &Value, rgba: Option<Color>
     Ok(Vec::new())
 }
 
-async fn dialog_action(v: &mut Visualizer, id: &str, kind: &str, payload: &Value) {
+fn dialog_action(v: &mut Visualizer, window: &mut Window, id: &str, kind: &str, payload: &Value) {
     match (id, kind) {
         // the sizes stay proportional while the box is checked
         ("dialog_width" | "dialog_height", _) => {
@@ -294,8 +308,7 @@ async fn dialog_action(v: &mut Visualizer, id: &str, kind: &str, payload: &Value
                 "dialog_width"
             };
             if payload["dialog_proportional"].as_str() == Some("checked") {
-                let patch = serde_json::json!([{"op": "set", "id": target, "props": {"value": other as i64}}]);
-                ui::dialog_patch(&patch.to_string());
+                window.dialog_patch(&json!([{"op": "set", "id": target, "props": {"value": other as i64}}]));
             }
         }
         ("dialog_tolerance", _) => {
@@ -318,8 +331,7 @@ async fn dialog_action(v: &mut Visualizer, id: &str, kind: &str, payload: &Value
                     });
                 }
                 None => {
-                    let error = dialogs::error("Cloak atoms by type", "Invalid element symbol!");
-                    ui::message_box(&error.to_string());
+                    window.message_box(&dialogs::error("Cloak atoms by type", "Invalid element symbol!"));
                 }
             }
         }
@@ -329,20 +341,20 @@ async fn dialog_action(v: &mut Visualizer, id: &str, kind: &str, payload: &Value
             let crop = payload["dialog_crop"].as_str() == Some("checked");
             let background = panel::as_color(&payload["dialog_background"]).unwrap_or(Color::new(1.0, 1.0, 1.0, 0.0));
             let path = payload["dialog_file"].as_str().unwrap_or_default().to_string();
-            save_image(v, width, height, background, crop, &path).await;
+            save_image(v, window, width, height, background, crop, &path);
         }
         _ => {}
     }
 }
 
-fn calculate(v: &Visualizer, title: &str, calculation: impl Fn(&Atoms<'_>) -> Result<String, String>) {
+fn calculate(v: &Visualizer, window: &Window, title: &str, calculation: impl Fn(&Atoms<'_>) -> Result<String, String>) {
     let result = match &v.scene.molecule {
         Some(molecule) => calculation(&molecule.calculation()),
         None => Err("No molecules found!".to_string()),
     };
     match result {
-        Ok(text) => ui::notify(0, &text),
-        Err(error) => ui::message_box(&dialogs::error(title, &error).to_string()),
+        Ok(text) => window.notify(Channel::Console, &text),
+        Err(error) => window.message_box(&dialogs::error(title, &error)),
     }
 }
 
@@ -352,8 +364,8 @@ pub(super) fn adjust_axes_length(v: &mut Visualizer) {
     v.scene.coordinate_axes.set_length(max + 1.0);
 }
 
-async fn save_image(v: &mut Visualizer, width: u32, height: u32, background: Color, crop: bool, path: &str) {
-    let pending = v.scene.submit_export(
+fn save_image(v: &mut Visualizer, window: &Window, width: u32, height: u32, background: Color, crop: bool, path: &str) {
+    let image = v.scene.export_image(
         &v.device,
         &v.queue,
         &v.settings,
@@ -363,17 +375,24 @@ async fn save_image(v: &mut Visualizer, width: u32, height: u32, background: Col
         background,
         crop,
     );
-    let result = match pending {
-        Ok(pending) => scene::finish_export(pending).await,
-        Err(error) => Err(error),
+    let error = match image {
+        // the user may refuse to overwrite a file: nothing to tell then
+        Ok((width, height, rgba)) => match window.save_image(path, width, height, &rgba) {
+            Ok(_) => return,
+            Err(error) => format!("Cannot save the image.\n{error}"),
+        },
+        Err(error) => format!("Cannot create image.\n{error}"),
     };
-    match result {
-        Ok((width, height, rgba)) => ui::save_image(path, width, height, &rgba),
-        Err(error) => {
-            let text = format!("Cannot create image.\n{error}");
-            ui::message_box(&dialogs::error("Error image rendering", &text).to_string());
-        }
-    }
+    window.message_box(&dialogs::error("Error image rendering", &error));
+}
+
+/// The path of the shown node from the root of the window, `molecule/coordinates`: what the
+/// Python visualizer called the node's full name, from the window's subtree.
+fn shown_name(v: &Visualizer, window: &Window) -> String {
+    let root = window.tree();
+    let shown = v.navigation.shown().unwrap_or(root.id);
+    let path = root.path(shown).unwrap_or_else(|| vec![root]);
+    path.iter().map(|node| node.name.as_str()).collect::<Vec<_>>().join("/")
 }
 
 /// The name of a node as a part of a file name, as in the Python visualizer.

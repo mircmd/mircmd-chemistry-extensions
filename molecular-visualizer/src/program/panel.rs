@@ -2,7 +2,7 @@
 // Licensed under the Apache 2.0 License
 
 //! The control panel of the window, which the host shows with Qt: blocks of widgets described in
-//! JSON (mircmd-app, docs/wasm-extensions/README.md, "Control panel"), the same as in the Python
+//! JSON (mircmd-app, docs/extensions/README.md, "Контрольная панель"), the same as in the Python
 //! visualizer. The events of the widgets come back as actions (actions.rs). After each action the
 //! program sends the current values of the widgets, except the one the user is changing: an action
 //! may change more than its own widget (a style changes the background), and the panel then shows
@@ -210,11 +210,7 @@ fn color_cell(id: u32, value: Color) -> Value {
 }
 
 fn visibility_cell(id: u32, visible: bool) -> Value {
-    let icon = if visible {
-        ":/core/icons/eye.png"
-    } else {
-        ":/core/icons/square.png"
-    };
+    let icon = if visible { "host:eye" } else { "host:square" };
     json!({"column": 2, "item": {
         "type": "button", "id": format!("surface_visible_{id}"), "icon": icon, "flat": true, "on_click": "click",
     }})
@@ -222,7 +218,7 @@ fn visibility_cell(id: u32, visible: bool) -> Value {
 
 fn delete_cell(id: u32) -> Value {
     json!({"column": 3, "item": {
-        "type": "button", "id": format!("surface_delete_{id}"), "icon": ":/core/icons/delete.png", "flat": true,
+        "type": "button", "id": format!("surface_delete_{id}"), "icon": "host:delete", "flat": true,
         "on_click": "click",
     }})
 }

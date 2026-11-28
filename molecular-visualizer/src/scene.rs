@@ -1,5 +1,6 @@
 use crate::shared_lib::types::{AtomicCoordinates, VolumeCube as VolumeCubeData};
-use crate::wgpu;
+use mircmd_extension_sdk::frame::gpu;
+use serde_json::Value;
 
 use super::atom::AtomInfo;
 use super::config::Config;
@@ -94,14 +95,25 @@ impl Scene {
         self.renderer.resize(device, config);
     }
 
-    pub fn load_atomic_coordinates(&mut self, device: &wgpu::Device, config: &Config, data: AtomicCoordinates) {
-        match Molecule::new(device, config, data, &self.font_atlas) {
-            Ok(molecule) => {
+    /// Shows a molecule of these coordinates (none for no atoms); `reset_camera` sets the camera up
+    /// for it, otherwise the camera and the rotation stay.
+    pub fn show_atomic_coordinates(
+        &mut self,
+        device: &wgpu::Device,
+        config: &Config,
+        data: AtomicCoordinates,
+        reset_camera: bool,
+    ) {
+        self.molecule = None;
+        if data.atomic_num.is_empty() {
+            return;
+        }
+        if let Ok(molecule) = Molecule::new(device, config, data, &self.font_atlas) {
+            if reset_camera {
                 self.setup_camera(molecule.radius);
-                self.coordinate_axes.set_position(molecule.center);
-                self.molecule = Some(molecule);
             }
-            Err(_) => {}
+            self.coordinate_axes.set_position(molecule.center);
+            self.molecule = Some(molecule);
         }
     }
 
@@ -124,29 +136,22 @@ impl Scene {
         self.volume_cube = Some(VolumeCube::new(data));
     }
 
+    /// Renders a frame into `target`.
     pub fn render(
         &mut self,
-        surface: &wgpu::Surface,
+        target: &wgpu::TextureView,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         config: &Config,
         render_mode: u32,
     ) {
-        let surface_texture = match surface.get_current_texture() {
-            Ok(surface_texture) => surface_texture,
-            Err(_) => return,
-        };
-        let view = surface_texture
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
         let clear = wgpu::Color {
             r: config.style.background_color.r as f64,
             g: config.style.background_color.g as f64,
             b: config.style.background_color.b as f64,
             a: 1.0,
         };
-        self.encode_and_submit(&view, device, queue, config, render_mode, clear);
-        surface_texture.present();
+        self.encode_and_submit(target, device, queue, config, render_mode, clear);
         self.picking_texture_dirty = true;
     }
 
@@ -368,19 +373,14 @@ impl Scene {
         self.picking_texture_dirty = false;
     }
 
-    pub fn submit_pick(
-        &mut self,
-        x: u32,
-        y: u32,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-    ) -> Option<PendingPickMap> {
+    /// The atom under a pixel (0: none), from the picking pass read back. Waits for the GPU.
+    pub fn pick(&mut self, x: u32, y: u32, device: &wgpu::Device, queue: &wgpu::Queue) -> usize {
         if self.molecule.is_none() {
-            return None;
+            return 0;
         }
         let (width, height) = self.renderer.get_size();
         if x >= width || y >= height {
-            return None;
+            return 0;
         }
         if self.picking_texture_dirty {
             self.render_picking_pass(device, queue);
@@ -411,10 +411,10 @@ impl Scene {
             },
         );
         queue.submit(std::iter::once(encoder.finish()));
-        Some(PendingPickMap {
-            staging,
-            device: device.clone(),
-        })
+        match map_buffer(&staging, device, 0..4u64) {
+            Ok(data) => color_to_id(data[0], data[1], data[2]),
+            Err(_) => 0,
+        }
     }
 
     pub fn apply_hover(
@@ -504,7 +504,7 @@ impl Scene {
     pub fn update_molecule(
         &mut self,
         data: AtomicCoordinates,
-        changes: &[String],
+        changes: &[Value],
         device: &wgpu::Device,
         config: &Config,
     ) -> Result<(), String> {
@@ -521,7 +521,9 @@ impl Scene {
         }
     }
 
-    pub fn submit_export(
+    /// Renders an image of `width × height` pixels (RGBA, rows top to bottom), supersampled when
+    /// the GPU allows it, cropped to the content if asked. Waits for the GPU.
+    pub fn export_image(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -531,7 +533,7 @@ impl Scene {
         height: u32,
         background: Color,
         crop: bool,
-    ) -> Result<PendingImageMap, String> {
+    ) -> Result<(u32, u32, Vec<u8>), String> {
         validate_export_size(width, height)?;
         let (render_w, render_h, downsample) = ssaa_export_size(width, height);
         let previous = (surface_config.width, surface_config.height);
@@ -557,20 +559,22 @@ impl Scene {
         } else {
             hi_texture
         };
-        let bytes_per_row = image_export::padded_bytes_per_row(width);
-        let staging = create_readback_buffer(device, bytes_per_row as u64 * height as u64, "Export Staging Buffer");
-        copy_texture_to_buffer(device, queue, &out_texture, &staging, width, height, bytes_per_row);
+        let pixels = gpu::read_texture(device, queue, &out_texture, width, height);
         self.resize_for_export(device, queue, surface_config, previous.0, previous.1);
-        Ok(PendingImageMap {
-            staging,
-            device: device.clone(),
-            width,
-            height,
-            bytes_per_row,
-            swizzle_bgra: image_export::is_bgra(surface_config.format),
-            crop,
-            background: image_export::color_to_u8(background),
-        })
+        let mut pixels = pixels?;
+        if image_export::is_bgra(surface_config.format) {
+            image_export::swizzle_bgra_to_rgba(&mut pixels);
+        }
+        if crop {
+            Ok(image_export::crop_to_content(
+                &pixels,
+                width,
+                height,
+                image_export::color_to_u8(background),
+            ))
+        } else {
+            Ok((width, height, pixels))
+        }
     }
 
     fn resize_for_export(
@@ -593,29 +597,6 @@ impl Scene {
     }
 }
 
-pub struct PendingPickMap {
-    staging: wgpu::Buffer,
-    device: wgpu::Device,
-}
-
-pub struct PendingImageMap {
-    staging: wgpu::Buffer,
-    device: wgpu::Device,
-    width: u32,
-    height: u32,
-    bytes_per_row: u32,
-    swizzle_bgra: bool,
-    crop: bool,
-    background: [u8; 4],
-}
-
-pub async fn finish_pick(pending: PendingPickMap) -> usize {
-    match map_buffer(&pending.staging, &pending.device, 0..4u64).await {
-        Ok(data) => color_to_id(data[0], data[1], data[2]),
-        Err(_) => 0,
-    }
-}
-
 fn create_readback_buffer(device: &wgpu::Device, size: u64, label: &str) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
@@ -623,25 +604,6 @@ fn create_readback_buffer(device: &wgpu::Device, size: u64, label: &str) -> wgpu
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     })
-}
-
-pub async fn finish_export(pending: PendingImageMap) -> Result<(u32, u32, Vec<u8>), String> {
-    let range = 0..(pending.bytes_per_row as u64 * pending.height as u64);
-    let mapped = map_buffer(&pending.staging, &pending.device, range).await?;
-    let mut pixels = image_export::unpad_rows(&mapped, pending.width, pending.height, pending.bytes_per_row);
-    if pending.swizzle_bgra {
-        image_export::swizzle_bgra_to_rgba(&mut pixels);
-    }
-    if pending.crop {
-        Ok(image_export::crop_to_content(
-            &pixels,
-            pending.width,
-            pending.height,
-            pending.background,
-        ))
-    } else {
-        Ok((pending.width, pending.height, pixels))
-    }
 }
 
 fn validate_export_size(width: u32, height: u32) -> Result<(), String> {
@@ -664,47 +626,22 @@ fn ssaa_export_size(width: u32, height: u32) -> (u32, u32, bool) {
     }
 }
 
-fn copy_texture_to_buffer(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-    staging: &wgpu::Buffer,
-    width: u32,
-    height: u32,
-    bytes_per_row: u32,
-) {
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("Export Copy Encoder"),
+/// Reads a range of a mappable buffer. Waits for the GPU.
+fn map_buffer(staging: &wgpu::Buffer, device: &wgpu::Device, range: std::ops::Range<u64>) -> Result<Vec<u8>, String> {
+    let slice = staging.slice(range);
+    let (sender, mapped) = std::sync::mpsc::channel();
+    slice.map_async(wgpu::MapMode::Read, move |status| {
+        let _ = sender.send(status);
     });
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: staging,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(height),
-            },
-        },
-        wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(std::iter::once(encoder.finish()));
-}
-
-async fn map_buffer(
-    staging: &wgpu::Buffer,
-    _device: &wgpu::Device,
-    range: std::ops::Range<u64>,
-) -> Result<Vec<u8>, String> {
-    // wgpu's map_async + poll + get_mapped_range, as one awaited call of wasi:webgpu
-    staging.read(range).await
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|error| format!("GPU poll failed: {error}"))?;
+    match mapped.try_recv() {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Err(format!("GPU readback failed: {error}")),
+        Err(_) => return Err("GPU readback did not finish".into()),
+    }
+    let data = slice.get_mapped_range().to_vec();
+    staging.unmap();
+    Ok(data)
 }

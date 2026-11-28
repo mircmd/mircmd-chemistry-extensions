@@ -1,5 +1,3 @@
-use crate::wgpu;
-
 pub const SSAA_EXPORT_SCALE: u32 = 2;
 pub const MAX_TEXTURE_DIM: u32 = 8192;
 

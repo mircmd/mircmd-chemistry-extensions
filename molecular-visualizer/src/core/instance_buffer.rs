@@ -1,4 +1,3 @@
-use crate::wgpu;
 pub struct InstanceBuffer {
     pub buffer: wgpu::Buffer,
     pub count: usize,

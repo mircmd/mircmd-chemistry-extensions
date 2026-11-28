@@ -90,7 +90,7 @@ pub fn paint(out: &mut [u32], w: usize, h: usize, dpr: f32, primitives: &[Clippe
         if clip.x0 >= clip.x1 || clip.y0 >= clip.y1 {
             continue;
         }
-        for t in mesh.indices.chunks_exact(3) {
+        for t in mesh.indices.as_chunks::<3>().0 {
             let v = |i: u32| &mesh.vertices[i as usize];
             triangle(out, w, clip, dpr, [v(t[0]), v(t[1]), v(t[2])], tex);
         }

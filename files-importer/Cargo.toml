@@ -3,8 +3,9 @@ name = "files-importer-extension"
 version = "2.0.0"
 edition = "2024"
 
-[lib]
-crate-type = ["cdylib", "rlib"]
+[[bin]]
+name = "files-importer"
+path = "src/main.rs"
 
 [dependencies]
 mircmd-chemistry-data = { path = "../chemistry-data" }

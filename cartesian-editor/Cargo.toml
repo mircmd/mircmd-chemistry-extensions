@@ -3,10 +3,12 @@ name = "cartesian-editor-extension"
 version = "4.0.0"
 edition = "2024"
 
-[lib]
-crate-type = ["cdylib", "rlib"]
+[[bin]]
+name = "cartesian-editor"
+path = "src/main.rs"
 
 [dependencies]
+arboard = { version = "3.7", default-features = false }
 mircmd-chemistry-data = { path = "../chemistry-data" }
 mircmd-extension-sdk = { path = "../../mircmd-api-extensions/sdk" }
 egui = { version = "0.37.0", default-features = false, features = ["default_fonts"] }
