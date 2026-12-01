@@ -4,7 +4,7 @@
 и отображаются в память каждого расширения только для чтения, поэтому их читают на месте, без
 декодирования. Раскладки одинаково читают:
 - Rust: `view()` — срезы поверх байтов;
-- Python: `mir_commander/builtin_extensions/utils/data_structures` — numpy-представления;
+- Python: хост данные узлов не разбирает; тесты хоста строят байты раскладок в `mircmd-app/tests/layouts.py`;
 - Molecular Visualizer (GPU): `molecular-visualizer/src/shared_lib/types.rs`.
 
 Каждая раскладка устроена одинаково:
@@ -19,4 +19,4 @@
 | `mircmd:chemistry:volume_cube` | `MCVC` | nx, ny, nz; `f64 origin[3]`, `steps[3][3]` (бор); два комментария; `f64 values[nx][ny][nz]` |
 
 Смещения массивов вычисляют функции модулей, например `atomic_coordinates::Layout::new(n).x`.
-По ним программа меняет значение на месте через `program::write`.
+По ним программа меняет значение на месте через `Window::write` SDK.
