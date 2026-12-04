@@ -90,8 +90,7 @@ impl Program for Visualizer {
 
     fn open(gpu: &mut Gpu, window: &mut Window) -> Result<Self, String> {
         let root = window.tree();
-        let all = window.args()["all"].as_bool().unwrap_or(false);
-        let navigation = Navigation::new(root, all);
+        let navigation = Navigation::new(root);
         let (device, queue) = (gpu.device.clone(), gpu.queue.clone());
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
