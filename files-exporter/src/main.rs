@@ -9,16 +9,15 @@
 
 mod xyz;
 
-use mircmd_extension_sdk::Node;
+use mircmd_extension_sdk::ExportRequest;
 use mircmd_extension_sdk::exporter::{self, Context};
-use serde_json::Value;
-use std::path::Path;
 
-fn export(ctx: &Context, format_id: &str, settings: &Value, node: &Node, output: &Path) -> Result<(), String> {
-    let content = match format_id {
-        "xyz" => xyz::render(&ctx.node_data(node.id)?, settings)?,
-        _ => return Err(format!("Unsupported export format: {format_id}")),
+fn export(ctx: &Context, request: &ExportRequest) -> Result<(), String> {
+    let content = match request.format.as_str() {
+        "xyz" => xyz::render(&ctx.node_data(request.tree.id)?, &request.settings)?,
+        format => return Err(format!("Unsupported export format: {format}")),
     };
+    let output = &request.output;
     std::fs::write(output, content).map_err(|error| format!("Cannot write {}: {error}", output.display()))
 }
 

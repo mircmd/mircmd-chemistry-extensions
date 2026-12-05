@@ -1,5 +1,5 @@
 use crate::shared_lib::types::{AtomicCoordinates, VolumeCube as VolumeCubeData};
-use mircmd_extension_sdk::frame::gpu;
+use mircmd_extension_sdk_wgpu as gpu;
 use serde_json::Value;
 
 use super::atom::AtomInfo;

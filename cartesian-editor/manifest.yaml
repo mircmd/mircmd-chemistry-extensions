@@ -1,10 +1,10 @@
 type: program
-protocol: v1
+protocol: 1
+min_host_version: 0.3.0
 metadata:
-  id: mircmd:chemistry:cartesian_editor
   name: Cartesian Editor
   version: 4.0.0
-  publisher: mircmd
+  publisher: Mir Commander Team
   description: Powerful editor for manipulating atomic coordinates with precision and ease.
 executable:
   macos-arm64: bin/macos-arm64/cartesian-editor

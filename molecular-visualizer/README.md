@@ -1,6 +1,6 @@
 # Molecular Visualizer
 
-Программа для молекул, наборов координат и объёмных кубов (`type: program`, `protocol: v1`,
+Программа для молекул, наборов координат и объёмных кубов (`type: program`, `protocol: 1`,
 `metadata.id: mircmd:chemistry:molecular_visualizer`): открывается на узлах
 `mircmd:chemistry:molecule`, `atomic_coordinates`, `atomic_coordinates_group` и `volume_cube`.
 Исполняемый файл на SDK (`mircmd-api-extensions/sdk`, контракт — `mircmd-app/docs/extensions/README.md`)
@@ -27,7 +27,7 @@ src/shared_lib/            таблица элементов и данные у�
 src/scene.rs, renderer.rs, molecule.rs, ...   рендер из экспериментов
 ```
 
-- **Кадр.** Сцена рисуется в текстуру `Bgra8Unorm` размера кадра; `frame::gpu::Readback` SDK
+- **Кадр.** Сцена рисуется в текстуру `Bgra8Unorm` размера кадра; `Readback` крейта `mircmd-extension-sdk-wgpu`
   копирует её в кадр (буфер с выравниванием строк 256 байт, `map_async`, ожидание GPU). Выбор атома
   под курсором и экспорт изображения тоже читают GPU синхронно (`pollster`, `PollType::wait_indefinitely`).
 - **Данные.** Узлы приходят в раскладках `MCAC` и `MCVC`: визуализатор арендует их (`node_data`),

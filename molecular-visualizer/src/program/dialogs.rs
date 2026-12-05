@@ -81,8 +81,9 @@ pub(super) fn build_bonds(tolerance: f64) -> Value {
                 },
                 {
                     "item": {
-                        "type": "slider", "id": "dialog_tolerance", "orientation": "horizontal", "factor": 100,
-                        "min_value": -1.0, "max_value": 1.0, "value": tolerance, "tracking": true, "tick_interval": 1.0,
+                        "type": "slider", "id": "dialog_tolerance", "orientation": "horizontal", "decimals": 2,
+                        "min_value": -1.0, "max_value": 1.0, "value": tolerance, "while_dragging": true,
+                        "tick_interval": 1.0,
                         "on_change": "set", "bind": {"value": {"from": "dialog_tolerance_input"}},
                     },
                     "row": 1, "column": 0, "column_span": 3, "align": "fill",

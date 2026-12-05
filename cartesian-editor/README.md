@@ -1,6 +1,6 @@
 # Cartesian Editor
 
-Программа для `mircmd:chemistry:atomic_coordinates` (`type: program`, `protocol: v1`, право
+Программа для `mircmd:chemistry:atomic_coordinates` (`type: program`, `protocol: 1`, право
 `project.write`). Исполняемый файл на SDK (`mircmd-api-extensions/sdk`, контракт —
 `mircmd-app/docs/extensions/README.md`) с интерфейсом на egui. Его рисует в кадр окна программный
 растеризатор из `src/egui_program`. Один процесс обслуживает все окна редактора.

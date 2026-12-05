@@ -293,7 +293,7 @@ fn coordinate_axes(v: &Visualizer) -> Value {
             (0.5, 100.0),
             0.1,
             1,
-            Some(100),
+            Some(2),
         )
         .enabled_by(&shown),
         Row::slider(
@@ -372,7 +372,8 @@ fn appearance(v: &Visualizer) -> Value {
             "style_row",
             "Style:",
             json!({
-                "type": "combo_box", "id": "style", "items": v.settings.style_names(),
+                "type": "combo_box", "id": "style",
+                "items": v.settings.style_names().iter().map(|name| json!({"value": name, "text": name})).collect::<Vec<_>>(),
                 "current": v.settings.style.name, "on_change": "set",
             }),
         )),
@@ -467,6 +468,7 @@ impl Row {
     }
 
     /// A slider and a number field that show one value. The event comes from the slider, whichever the user moves.
+    /// The field shows `decimals` digits; the slider stops at `slider_decimals` digits, `decimals` if none.
     pub fn slider(
         label: &str,
         id: &str,
@@ -474,7 +476,7 @@ impl Row {
         (min, max): (f64, f64),
         step: f64,
         decimals: u32,
-        factor: Option<u32>,
+        slider_decimals: Option<u32>,
     ) -> Self {
         let input_id = format!("{id}_input");
         let value = value.clamp(min, max);
@@ -482,7 +484,7 @@ impl Row {
             label,
             json!({
                 "type": "slider", "id": id, "orientation": "horizontal", "value": value, "min_value": min,
-                "max_value": max, "step": step, "factor": factor.unwrap_or(10u32.pow(decimals)), "tracking": true,
+                "max_value": max, "step": step, "decimals": slider_decimals.unwrap_or(decimals), "while_dragging": true,
                 "on_change": "set", "bind": {"value": {"from": input_id}},
             }),
         );

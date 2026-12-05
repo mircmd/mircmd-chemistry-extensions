@@ -80,14 +80,7 @@ mod tests {
     use super::*;
 
     fn node(id: NodeId, node_type: &str, children: Vec<Node>) -> Node {
-        Node {
-            id,
-            name: format!("n{id}"),
-            node_type: node_type.into(),
-            size: 0,
-            version: 0,
-            children,
-        }
+        Node::new(id, &format!("n{id}"), node_type, children)
     }
 
     fn coordinates(id: NodeId) -> Node {

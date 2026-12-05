@@ -14,7 +14,7 @@ mod raster;
 use egui::{Event, Key, PointerButton, Pos2, RawInput, Rect, Vec2};
 use mircmd_extension_sdk::input::{self, Button, KeyEvent, Pointer, PointerKind, Wheel};
 use mircmd_extension_sdk::program::{Program, Window};
-use mircmd_extension_sdk::{Frame, Level, TreeOp};
+use mircmd_extension_sdk::{Frame, Level, Rendered, TreeOp};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -83,12 +83,14 @@ impl<A> EguiProgram<A> {
     }
 }
 
-fn pointer_button(button: Button) -> PointerButton {
-    match button {
+/// egui's button for a button the host names; None for a button added to the protocol later.
+fn pointer_button(button: Button) -> Option<PointerButton> {
+    Some(match button {
         Button::Left => PointerButton::Primary,
         Button::Right => PointerButton::Secondary,
         Button::Middle => PointerButton::Middle,
-    }
+        _ => return None,
+    })
 }
 
 impl<A: EguiApp> Program for EguiProgram<A> {
@@ -122,7 +124,7 @@ impl<A: EguiApp> Program for EguiProgram<A> {
         })
     }
 
-    fn render(&mut self, shared: &mut Shared, window: &mut Window, frame: &mut Frame) -> u32 {
+    fn render(&mut self, shared: &mut Shared, window: &mut Window, frame: &mut Frame) -> Result<Rendered, String> {
         let dpr = frame.dpr.max(0.5);
         self.dpr = dpr;
         let size = Vec2::new(frame.width as f32 / dpr, frame.height as f32 / dpr);
@@ -152,10 +154,10 @@ impl<A: EguiApp> Program for EguiProgram<A> {
         raster::paint(frame.pixels, frame.width, frame.height, output.pixels_per_point, &primitives, &self.textures);
         raster::free_textures(&mut self.textures, &output.textures_delta);
 
-        match output.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay) {
-            Some(delay) if delay.as_secs() < 60 => (delay.as_millis() as u32).max(1),
-            _ => 0,
-        }
+        Ok(match output.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay) {
+            Some(delay) if delay.as_secs() < 60 => Rendered::again_in((delay.as_millis() as u32).max(1)),
+            _ => Rendered::when_needed(),
+        })
     }
 
     fn tree_changed(&mut self, _shared: &mut Shared, window: &mut Window, ops: &[TreeOp]) {
@@ -174,10 +176,9 @@ impl<A: EguiApp> Program for EguiProgram<A> {
         let pressed = match event.kind {
             PointerKind::Press | PointerKind::DoubleClick => true,
             PointerKind::Release => false,
-            PointerKind::Move | PointerKind::Leave => return,
+            _ => return, // moves, the leave, kinds added to the protocol later
         };
-        if let Some(button) = event.button {
-            let button = pointer_button(button);
+        if let Some(button) = event.button.and_then(pointer_button) {
             self.events.push(Event::PointerButton { pos, button, pressed, modifiers: self.modifiers });
         }
     }
@@ -263,6 +264,6 @@ fn egui_key(key: &input::Key) -> Option<Key> {
         K::ArrowRight => Key::ArrowRight,
         K::ArrowDown => Key::ArrowDown,
         K::F(_) => return Key::from_name(&key.name()),
-        K::Shift | K::Control | K::Alt | K::Meta | K::CapsLock | K::Unidentified => return None,
+        _ => return None, // modifiers, unidentified keys, keys added to the protocol later
     })
 }

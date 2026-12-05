@@ -502,11 +502,18 @@ version = "1.0.0"
 
 [[package]]
 name = "mircmd-extension-sdk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "mircmd-extension-sdk-wgpu"
+version = "0.3.0"
+dependencies = [
+ "mircmd-extension-sdk",
  "wgpu",
 ]
 
@@ -518,6 +525,7 @@ dependencies = [
  "bytemuck",
  "mircmd-chemistry-data",
  "mircmd-extension-sdk",
+ "mircmd-extension-sdk-wgpu",
  "num-traits",
  "pollster",
  "serde_json",

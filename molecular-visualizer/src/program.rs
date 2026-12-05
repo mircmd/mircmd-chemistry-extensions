@@ -22,10 +22,10 @@ mod navigation;
 mod panel;
 
 use mircmd_chemistry_data::VOLUME_CUBE;
-use mircmd_extension_sdk::frame::gpu::{FORMAT, Readback};
+use mircmd_extension_sdk_wgpu::{FORMAT, Readback};
 use mircmd_extension_sdk::input::{Button, Key, KeyEvent, Pointer, PointerKind, Wheel};
 use mircmd_extension_sdk::program::{self, Program, Window};
-use mircmd_extension_sdk::{Channel, Frame, NodeId, TreeOp};
+use mircmd_extension_sdk::{Channel, Frame, NodeId, Rendered, TreeOp};
 use serde_json::Value;
 
 use crate::config::Config;
@@ -129,7 +129,7 @@ impl Program for Visualizer {
         Ok(visualizer)
     }
 
-    fn render(&mut self, _gpu: &mut Gpu, window: &mut Window, frame: &mut Frame) -> u32 {
+    fn render(&mut self, _gpu: &mut Gpu, window: &mut Window, frame: &mut Frame) -> Result<Rendered, String> {
         self.dpr = frame.dpr.max(0.5);
         self.resize(frame.width as u32, frame.height as u32);
         let held = self.apply_held_keys(window);
@@ -138,7 +138,7 @@ impl Program for Visualizer {
         if let Err(error) = self.readback.copy(&self.device, &self.queue, &self.target, frame) {
             window.notify(Channel::Console, &format!("Molecular Visualizer: {error}"));
         }
-        if held { NEXT_FRAME } else { 0 }
+        Ok(if held { Rendered::again_in(NEXT_FRAME) } else { Rendered::when_needed() })
     }
 
     fn tree_changed(&mut self, _gpu: &mut Gpu, window: &mut Window, ops: &[TreeOp]) {
