@@ -13,24 +13,23 @@ use egui::{Align, Align2, Color32, Event, Key, Layout, RichText, Sense, TextEdit
 use egui_extras::{Column as TableColumn, TableBuilder};
 use mircmd_chemistry_data::atomic_coordinates;
 use mircmd_extension_sdk::program::Window;
-use mircmd_extension_sdk::{NodeData, NodeId};
+use mircmd_extension_sdk::NodeId;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
 const ROW_HEIGHT: f32 = 20.0;
 const ERROR: Color32 = Color32::from_rgb(190, 40, 30);
 
-/// The node being edited, through the window: its data is leased and read in place, changes are
-/// requests to the host.
+/// The node being edited, through the window: its data is leased for each reading and read in
+/// place, changes are requests to the host.
 struct NodeHost<'a> {
     window: &'a mut Window,
     node: NodeId,
-    data: &'a mut NodeData,
 }
 
 impl Host for NodeHost<'_> {
-    fn data(&self) -> &[u8] {
-        self.data
+    fn read<R>(&self, read: impl FnOnce(&[u8]) -> R) -> Result<R, String> {
+        Ok(read(&self.window.node_data(self.node)?))
     }
 
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<(), String> {
@@ -45,8 +44,6 @@ impl Host for NodeHost<'_> {
 
     fn replace(&mut self, bytes: Vec<u8>, details: Value) -> Result<(), String> {
         self.window.replace(self.node, &bytes, &details)?;
-        // the lease shows the previous version
-        *self.data = self.window.node_data(self.node)?;
         Ok(())
     }
 }
@@ -61,9 +58,9 @@ struct Edit {
 pub struct Ui {
     pub editor: Editor,
     pub writable: bool,
-    /// The node being edited and its data, read in place.
+    /// The node being edited. Its data are leased for each frame and each edit, never across a
+    /// write: a lease lives while the window is borrowed.
     node: NodeId,
-    data: NodeData,
     cell: Option<(usize, Column)>,
     rows: BTreeSet<usize>,
     anchor: usize,
@@ -79,14 +76,12 @@ impl Ui {
     /// The interface for the root node of the window.
     pub fn open(window: &mut Window) -> Result<Self, String> {
         let node = window.tree().id;
-        let data = window.node_data(node)?;
-        let editor = Editor::new(atomic_coordinates::view(&data)?.len());
+        let editor = Editor::new(atoms(window, node)?);
         let cell = (editor.rows() > 0).then_some((0, Column::Symbol));
         Ok(Ui {
             editor,
             writable: window.writable(),
             node,
-            data,
             cell,
             rows: BTreeSet::new(),
             anchor: 0,
@@ -99,19 +94,16 @@ impl Ui {
         self.node
     }
 
-    /// Another window has changed the node: its data is leased again (a replaced node has moved).
+    /// Another window has changed the node: the rows follow its atoms.
     pub fn reload(&mut self, window: &mut Window) {
-        match window.node_data(self.node) {
-            Ok(data) => self.data = data,
+        match atoms(window, self.node) {
+            Ok(atoms) => self.sync(atoms),
             Err(error) => self.editor.error = format!("Cannot read the atoms: {error}"),
-        }
-        if let Ok(view) = atomic_coordinates::view(&self.data) {
-            self.sync(view.len());
         }
     }
 
-    fn host<'a>(window: &'a mut Window, node: NodeId, data: &'a mut NodeData) -> NodeHost<'a> {
-        NodeHost { window, node, data }
+    fn host(window: &mut Window, node: NodeId) -> NodeHost<'_> {
+        NodeHost { window, node }
     }
 
     /// The row count follows the data.
@@ -132,14 +124,19 @@ impl Ui {
         }
     }
 
-    fn begin_edit(&mut self, row: usize, column: Column, text: Option<String>) {
+    fn begin_edit(&mut self, window: &Window, row: usize, column: Column, text: Option<String>) {
         if !self.writable {
             self.editor.error = "The program may not change this object".into();
             return;
         }
-        let data = self.data.clone();
-        let view = atomic_coordinates::view(&data).unwrap_or_else(|_| atomic_coordinates::view(&[]).unwrap());
-        let text = text.unwrap_or_else(|| self.editor.text(&view, row, column));
+        let text = match text {
+            Some(text) => text,
+            None => {
+                let data = window.node_data(self.node);
+                let view = data.as_deref().ok().and_then(|data| atomic_coordinates::view(data).ok());
+                view.map(|view| self.editor.text(&view, row, column)).unwrap_or_default()
+            }
+        };
         self.cell = Some((row, column));
         self.edit = Some(Edit { row, column, text, focused: false });
     }
@@ -161,23 +158,22 @@ impl Ui {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, window: &mut Window) {
-        let data = self.data.clone();
-        let view = match atomic_coordinates::view(&data) {
-            Ok(view) => view,
+        let atoms = match atoms(window, self.node) {
+            Ok(atoms) => atoms,
             Err(error) => {
                 ui.colored_label(ERROR, error);
                 return;
             }
         };
-        if view.len() != self.editor.rows() {
-            self.sync(view.len());
+        if atoms != self.editor.rows() {
+            self.sync(atoms);
         }
 
         egui::Panel::top("toolbar").show(ui, |ui| {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 // the number of decimals is set in the control panel
-                ui.label(format!("{} atoms", view.len()));
+                ui.label(format!("{atoms} atoms"));
                 if !self.writable {
                     ui.separator();
                     ui.label(RichText::new("read-only").weak());
@@ -221,7 +217,7 @@ impl Ui {
             });
         });
         if submit && self.editor.draft.valid() {
-            let result = self.editor.add(&mut Self::host(window, self.node, &mut self.data));
+            let result = self.editor.add(&mut Self::host(window, self.node));
             self.report(result);
             let last = self.editor.rows().saturating_sub(1);
             self.cell = Some((last, Column::Symbol));
@@ -264,18 +260,19 @@ impl Ui {
         }
         if remove && self.writable && !self.rows.is_empty() {
             let rows: Vec<usize> = self.rows.iter().copied().collect();
-            let result = self.editor.remove(&mut Self::host(window, self.node, &mut self.data), &rows);
+            let result = self.editor.remove(&mut Self::host(window, self.node), &rows);
             self.report(result);
             let first = rows[0].min(self.editor.rows().saturating_sub(1));
             self.rows = if self.editor.rows() > 0 { [first].into() } else { BTreeSet::new() };
             self.cell = (self.editor.rows() > 0).then_some((first, Column::ALL[c]));
         } else if let Some(text) = start {
-            self.begin_edit(r, Column::ALL[c], text);
+            self.begin_edit(window, r, Column::ALL[c], text);
         }
     }
 
     fn table(&mut self, ui: &mut egui::Ui, window: &mut Window) {
-        let data = self.data.clone();
+        // the lease of this frame ends with the table: the edit below writes
+        let Ok(data) = window.node_data(self.node) else { return };
         let Ok(view) = atomic_coordinates::view(&data) else { return };
         let modifiers = ui.input(|i| i.modifiers);
         let width = ui.available_width();
@@ -343,11 +340,12 @@ impl Ui {
                     }
                 });
             });
+        drop(data);
 
         if let Some((commit, row, column, text)) = finished {
             self.edit = None;
             if commit {
-                let result = self.editor.edit(&mut Self::host(window, self.node, &mut self.data), row, column, &text);
+                let result = self.editor.edit(&mut Self::host(window, self.node), row, column, &text);
                 self.report(result);
                 if self.editor.error.is_empty() && row + 1 < self.editor.rows() {
                     self.select(row + 1, column, egui::Modifiers::NONE); // like a spreadsheet: Enter moves down
@@ -364,7 +362,12 @@ impl Ui {
         }
         if let Some((row, column)) = double_clicked {
             self.select(row, column, egui::Modifiers::NONE);
-            self.begin_edit(row, column, None);
+            self.begin_edit(window, row, column, None);
         }
     }
+}
+
+/// The number of atoms of the node, from a lease that ends here.
+fn atoms(window: &Window, node: NodeId) -> Result<usize, String> {
+    Ok(atomic_coordinates::view(&window.node_data(node)?)?.len())
 }

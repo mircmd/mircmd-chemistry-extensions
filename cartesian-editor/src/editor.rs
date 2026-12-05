@@ -4,9 +4,10 @@
 //! Editing of atomic coordinates, independent of the interface.
 //!
 //! The coordinates are never copied into the editor: they are read in place from the node's data
-//! (shared memory mapped read-only). An edit is a request to the host: a changed value is written
-//! in place (`write` + `commit`), a removed or added atom replaces the data (`replace`). The details
-//! sent with a change let other programs update incrementally (the Molecular Visualizer does).
+//! (shared memory mapped read-only), and no reading spans a write. An edit is a request to the
+//! host: a changed value is written in place (`write` + `commit`), a removed or added atom replaces
+//! the data (`replace`). The details sent with a change let other programs update incrementally
+//! (the Molecular Visualizer does).
 
 use crate::elements;
 use mircmd_chemistry_data::atomic_coordinates::{self, Layout, View};
@@ -19,7 +20,8 @@ const DEFAULT_DECIMALS: usize = 6;
 
 /// The node being edited, as the host provides it.
 pub trait Host {
-    fn data(&self) -> &[u8];
+    /// Calls `read` with the node's data; the bytes do not change meanwhile.
+    fn read<R>(&self, read: impl FnOnce(&[u8]) -> R) -> Result<R, String>;
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<(), String>;
     fn commit(&mut self, details: Value) -> Result<(), String>;
     fn replace(&mut self, bytes: Vec<u8>, details: Value) -> Result<(), String>;
@@ -169,8 +171,8 @@ impl Editor {
         }
         let layout = Layout::new(count);
         // the values of both atoms, swapped: four writes per atom, in place
-        let (writes, details) = {
-            let view = atomic_coordinates::view(host.data())?;
+        let writes = host.read(|data| -> Result<_, String> {
+            let view = atomic_coordinates::view(data)?;
             let mut writes: Vec<(usize, Vec<u8>)> = Vec::new();
             for (a, b) in [(index, other), (other, index)] {
                 writes.push((layout.atomic_num + 4 * a, view.atomic_num[b].to_le_bytes().to_vec()));
@@ -178,8 +180,9 @@ impl Editor {
                     writes.push((layout.coordinate(axis, a), values[b].to_le_bytes().to_vec()));
                 }
             }
-            (writes, json!({"action": "swap_atoms_indices", "index_1": index, "index_2": other}))
-        };
+            Ok(writes)
+        })??;
+        let details = json!({"action": "swap_atoms_indices", "index_1": index, "index_2": other});
         for (offset, bytes) in writes {
             host.write(offset, &bytes)?;
         }
@@ -200,13 +203,13 @@ impl Editor {
         }
         let mut indices: Vec<usize> = rows.iter().map(|&row| self.rows[row]).collect();
         indices.sort_unstable();
-        let bytes = {
-            let view = atomic_coordinates::view(host.data())?;
+        let bytes = host.read(|data| -> Result<_, String> {
+            let view = atomic_coordinates::view(data)?;
             let keep = |i: &usize| indices.binary_search(i).is_err();
             let pick = |values: &[f64]| (0..view.len()).filter(keep).map(|i| values[i]).collect::<Vec<_>>();
             let numbers: Vec<i32> = (0..view.len()).filter(keep).map(|i| view.atomic_num[i]).collect();
-            atomic_coordinates::encode(&numbers, &pick(view.x), &pick(view.y), &pick(view.z))?
-        };
+            atomic_coordinates::encode(&numbers, &pick(view.x), &pick(view.y), &pick(view.z))
+        })??;
         host.replace(bytes, json!({"action": "remove_atoms", "indices": indices}))?;
         self.rows = (0..self.rows.len())
             .filter(|row| rows.binary_search(row).is_err())
@@ -221,12 +224,12 @@ impl Editor {
         let Some((number, [x, y, z])) = self.draft.atom() else {
             return self.reject("The new atom has invalid values".into());
         };
-        let bytes = {
-            let view = atomic_coordinates::view(host.data())?;
+        let bytes = host.read(|data| -> Result<_, String> {
+            let view = atomic_coordinates::view(data)?;
             let with = |values: &[f64], v: f64| values.iter().copied().chain([v]).collect::<Vec<_>>();
             let numbers: Vec<i32> = view.atomic_num.iter().copied().chain([number]).collect();
-            atomic_coordinates::encode(&numbers, &with(view.x, x), &with(view.y, y), &with(view.z, z))?
-        };
+            atomic_coordinates::encode(&numbers, &with(view.x, x), &with(view.y, y), &with(view.z, z))
+        })??;
         host.replace(bytes, json!({"action": "add_atom"}))?;
         self.rows.push(self.rows.len());
         self.draft = Draft::default();
@@ -259,14 +262,18 @@ mod tests {
             unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.words.as_mut_ptr() as *mut u8, bytes.len()) };
         }
 
+        fn data(&self) -> &[u8] {
+            unsafe { std::slice::from_raw_parts(self.words.as_ptr() as *const u8, self.len) }
+        }
+
         fn view(&self) -> View<'_> {
             atomic_coordinates::view(self.data()).unwrap()
         }
     }
 
     impl Host for MockHost {
-        fn data(&self) -> &[u8] {
-            unsafe { std::slice::from_raw_parts(self.words.as_ptr() as *const u8, self.len) }
+        fn read<R>(&self, read: impl FnOnce(&[u8]) -> R) -> Result<R, String> {
+            Ok(read(self.data()))
         }
 
         fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<(), String> {
