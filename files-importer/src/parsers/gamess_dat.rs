@@ -20,11 +20,10 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
         if line.to_ascii_uppercase().contains("$DATA") {
             data_frames.push(read_data_block(&mut lines));
         }
-        if line.contains("(CENTRE") {
-            if let Some(atom) = parse_centre_line(line) {
+        if line.contains("(CENTRE")
+            && let Some(atom) = parse_centre_line(line) {
                 append_centre(&mut centre_frames, atom);
             }
-        }
     }
 
     geometry.frames = qc::prefer_frames(centre_frames, data_frames);
@@ -35,16 +34,15 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
 fn read_data_block<'a, I: Iterator<Item = &'a str>>(lines: &mut std::iter::Peekable<I>) -> CoordFrame {
     qc::skip(lines, 2);
     let mut frame = CoordFrame::default();
-    while let Some(line) = lines.next() {
+    for line in lines.by_ref() {
         if line.to_ascii_uppercase().contains("$END") {
             break;
         }
         let items: Vec<&str> = line.split_whitespace().collect();
-        if items.len() >= 5 {
-            if let Some((atomic_num, x, y, z)) = qc::atom_from_columns(&items, 0, 2) {
+        if items.len() >= 5
+            && let Some((atomic_num, x, y, z)) = qc::atom_from_columns(&items, 0, 2) {
                 frame.push(atomic_num, x, y, z);
             }
-        }
     }
     frame
 }

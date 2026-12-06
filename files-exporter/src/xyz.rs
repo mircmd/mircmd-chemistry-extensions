@@ -1,4 +1,5 @@
 use mircmd_chemistry_data::atomic_coordinates::{self, Layout, View};
+use mircmd_chemistry_data::elements;
 use serde::Deserialize;
 use serde_json::Value;
 use std::fmt::Write;
@@ -19,24 +20,8 @@ impl Default for Settings {
     }
 }
 
-const SYMBOLS: &[&str] = &[
-    "", "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg", "Al", "Si", "P", "S",
-    "Cl", "Ar", "K", "Ca", "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge",
-    "As", "Se", "Br", "Kr", "Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd",
-    "In", "Sn", "Sb", "Te", "I", "Xe", "Cs", "Ba", "La", "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd",
-    "Tb", "Dy", "Ho", "Er", "Tm", "Yb", "Lu", "Hf", "Ta", "W", "Re", "Os", "Ir", "Pt", "Au", "Hg",
-    "Tl", "Pb", "Bi", "Po", "At", "Rn", "Fr", "Ra", "Ac", "Th", "Pa", "U", "Np", "Pu", "Am", "Cm",
-    "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr", "Rf", "Db", "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn",
-    "Nh", "Fl", "Mc", "Lv", "Ts", "Og",
-];
-
 fn symbol(number: i32) -> Result<&'static str, String> {
-    match number {
-        -1 => Ok("X"),
-        -2 => Ok("Q"),
-        1..=118 => Ok(SYMBOLS[number as usize]),
-        _ => Err(format!("Invalid atomic number: {number}")),
-    }
+    elements::by_number(number).map(|e| e.symbol).ok_or_else(|| format!("Invalid atomic number: {number}"))
 }
 
 fn validate(coordinates: &View, settings: &Settings) -> Result<(), String> {

@@ -40,11 +40,9 @@ fn parse_xtb_charge(geometry: &mut QcGeometry, line: &str) {
     if let Some(index) = items
         .iter()
         .position(|item| item.eq_ignore_ascii_case("charge"))
-    {
-        if let Some(value) = items.get(index + 1).and_then(|item| item.parse().ok()) {
+        && let Some(value) = items.get(index + 1).and_then(|item| item.parse().ok()) {
             geometry.charge = value;
         }
-    }
 }
 
 fn skip_xtb_header<'a, I: Iterator<Item = &'a str>>(lines: &mut std::iter::Peekable<I>) {

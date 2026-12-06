@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Valery Vishnevskiy and Yury Vishnevskiy
 // Licensed under the Apache 2.0 License
 
+use mircmd_chemistry_data::elements;
+
 use super::super::types::{Node, NodeId, Tree};
-use super::super::periodic_table::get_element_by_symbol;
 use super::super::types::{AtomicCoordinates, Molecule};
 
 const MAX_VALIDATION_LINES: usize = 4;
@@ -65,7 +66,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
                 }
             }
             ParserState::Control => {
-                let items: Vec<&str> = line.trim().split_whitespace().collect();
+                let items: Vec<&str> = line.split_whitespace().collect();
 
                 if items.is_empty() {
                     return Err(format!(
@@ -113,15 +114,15 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
                 state = ParserState::Atom;
             }
             ParserState::Atom => {
-                let items: Vec<&str> = line.trim().split_whitespace().collect();
+                let items: Vec<&str> = line.split_whitespace().collect();
 
                 if items.len() < 4 {
                     return Err(format!("Invalid atom coordinate value(s) at line {}.", line_number + 1));
                 }
 
-                let atomic_num = get_element_by_symbol(items[3])
-                    .ok_or(format!("Invalid atom symbol at line {}.", line_number + 1))?
-                    .atomic_number;
+                let atomic_num = elements::by_symbol(items[3])
+                    .map(|e| e.atomic_number)
+                    .ok_or(format!("Invalid atom symbol at line {}.", line_number + 1))?;
                 let coord_x: f64 = items[0]
                     .parse()
                     .map_err(|_| format!("Invalid atom coordinate value(s) at line {}.", line_number + 1))?;

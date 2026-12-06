@@ -52,11 +52,10 @@ fn parse_charge(geometry: &mut QcGeometry, line: &str) {
         return;
     }
     let items: Vec<&str> = line.split_whitespace().collect();
-    if let Some(index) = items.iter().position(|item| *item == "Charge") {
-        if let Some(value) = items.get(index + 2).and_then(|item| item.parse().ok()) {
+    if let Some(index) = items.iter().position(|item| *item == "Charge")
+        && let Some(value) = items.get(index + 2).and_then(|item| item.parse().ok()) {
             geometry.charge = value;
         }
-    }
 }
 
 fn read_orientation<'a, I: Iterator<Item = &'a str>>(lines: &mut Peekable<I>) -> CoordFrame {

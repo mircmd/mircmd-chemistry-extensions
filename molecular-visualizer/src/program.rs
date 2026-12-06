@@ -64,6 +64,11 @@ pub struct Visualizer {
     drag: Option<(f32, f32)>,
     dragged: bool,
     held_keys: Vec<Key>,
+    /// Something the frame shows has changed since the last frame drawn: otherwise `render` draws
+    /// nothing and answers "unchanged" (a mouse move that highlights no other atom).
+    redraw: bool,
+    /// The version of the data of the shown coordinate set in the scene.
+    shown_version: u64,
     panel: panel::State,
     dialog: dialogs::State,
 }
@@ -121,6 +126,8 @@ impl Program for Visualizer {
             drag: None,
             dragged: false,
             held_keys: Vec::new(),
+            redraw: true,
+            shown_version: 0,
             panel,
             dialog: dialogs::State::default(),
         };
@@ -130,9 +137,13 @@ impl Program for Visualizer {
     }
 
     fn render(&mut self, _gpu: &mut Gpu, window: &mut Window, frame: &mut Frame) -> Result<Rendered, String> {
-        self.dpr = frame.dpr.max(0.5);
-        self.resize(frame.width as u32, frame.height as u32);
+        self.dpr = frame.dpr.max(0.5); // only the speed of rotation by the mouse depends on it
+        let resized = self.resize(frame.width as u32, frame.height as u32);
         let held = self.apply_held_keys(window);
+        if !(self.redraw || resized || held) {
+            return Ok(Rendered::unchanged());
+        }
+        self.redraw = false;
         self.scene
             .render(&self.target_view, &self.device, &self.queue, &self.settings, 0);
         if let Err(error) = self.readback.copy(&self.device, &self.queue, &self.target, frame) {
@@ -142,19 +153,20 @@ impl Program for Visualizer {
     }
 
     fn tree_changed(&mut self, _gpu: &mut Gpu, window: &mut Window, ops: &[TreeOp]) {
+        self.redraw = true;
         if ops.iter().any(|op| matches!(op, TreeOp::Insert { .. })) && self.navigation.update(window.tree()) {
             self.coordinates_shown(window);
         }
         let Some(shown) = self.navigation.shown() else { return };
-        let details: Vec<Value> = ops
+        let changes: Vec<(u64, Value)> = ops
             .iter()
             .filter_map(|op| match op {
-                TreeOp::Data { id, details, .. } if *id == shown => Some(details.clone()),
+                TreeOp::Data { id, version, details, .. } if *id == shown => Some((*version, details.clone())),
                 _ => None,
             })
             .collect();
-        if !details.is_empty()
-            && let Err(error) = self.coordinates_changed(window, shown, &details)
+        if !changes.is_empty()
+            && let Err(error) = self.coordinates_changed(window, shown, &changes)
         {
             window.notify(Channel::Console, &format!("Molecular Visualizer: {error}"));
         }
@@ -177,22 +189,23 @@ impl Program for Visualizer {
                         .rotate((y - last_y) * speed, (x - last_x) * speed, 0.0);
                     self.drag = Some((x, y));
                     self.dragged = true;
+                    self.redraw = true;
                     self.view_changed(window);
                 }
             }
             PointerKind::Move => {
                 let atom = self.pick(x, y);
-                self.scene.apply_hover(atom, &self.device, &self.settings);
+                self.redraw |= self.scene.apply_hover(atom, &self.device, &self.settings).1;
             }
             PointerKind::Release if event.button == Some(Button::Left) => {
                 if self.drag.is_some() && !self.dragged {
                     let atom = self.pick(x, y);
-                    self.scene.apply_selection(atom, &self.device, &self.settings);
+                    self.redraw |= self.scene.apply_selection(atom, &self.device, &self.settings);
                 }
                 self.drag = None;
             }
             PointerKind::Leave => {
-                self.scene.apply_hover(0, &self.device, &self.settings);
+                self.redraw |= self.scene.apply_hover(0, &self.device, &self.settings).1;
             }
             _ => {}
         }
@@ -202,6 +215,7 @@ impl Program for Visualizer {
         if event.dy != 0.0 {
             // a notch is a step; a touchpad's fractions of a notch are fractions of a step
             self.zoom((1.0 + ZOOM_STEP).powf(event.dy));
+            self.redraw = true;
             self.view_changed(window);
         }
     }
@@ -235,8 +249,18 @@ impl Program for Visualizer {
     }
 
     fn action(&mut self, _gpu: &mut Gpu, window: &mut Window, action: &str, payload: &Value) {
+        self.redraw = true; // any action may change the scene
         actions::apply(self, window, action, payload);
     }
+}
+
+/// The details of the changes newer than `shown` (the version in the scene) to apply to the data of
+/// `version`; None if there are none. The details describe the data only if it has no later change
+/// (a write after the notice): otherwise the change counts as unknown, null.
+fn new_details(changes: &[(u64, Value)], shown: u64, version: u64) -> Option<Vec<Value>> {
+    let new: Vec<&(u64, Value)> = changes.iter().filter(|(v, _)| *v > shown).collect();
+    let &&(last, _) = new.last()?;
+    Some(if last == version { new.iter().map(|(_, details)| details.clone()).collect() } else { vec![Value::Null] })
 }
 
 /// The keys that rotate and scale the scene while they are held.
@@ -261,10 +285,14 @@ impl Visualizer {
 
     /// Builds the molecule of the shown coordinate set; `reset_camera` sets the camera up for it.
     fn show_coordinates(&mut self, window: &mut Window, reset_camera: bool) -> Result<(), String> {
-        let coordinates = match self.navigation.shown() {
-            Some(id) => AtomicCoordinates::from_layout(&window.node_data(id)?)?,
-            None => AtomicCoordinates::default(),
+        let (coordinates, version) = match self.navigation.shown() {
+            Some(id) => {
+                let data = window.node_data(id)?;
+                (AtomicCoordinates::from_layout(&data)?, data.version())
+            }
+            None => (AtomicCoordinates::default(), 0),
         };
+        self.shown_version = version;
         self.scene
             .show_atomic_coordinates(&self.device, &self.settings, coordinates, reset_camera);
         Ok(())
@@ -278,29 +306,37 @@ impl Visualizer {
         window.show_node(self.navigation.shown().unwrap_or(window.tree().id));
     }
 
-    /// Another window has changed the shown coordinates: `details` of each change, null if unknown.
-    fn coordinates_changed(&mut self, window: &mut Window, id: NodeId, details: &[Value]) -> Result<(), String> {
-        let coordinates = AtomicCoordinates::from_layout(&window.node_data(id)?)?;
+    /// Another window has changed the shown coordinates: the version and the details of each change,
+    /// null if unknown.
+    fn coordinates_changed(&mut self, window: &mut Window, id: NodeId, changes: &[(u64, Value)]) -> Result<(), String> {
+        let data = window.node_data(id)?;
+        let (coordinates, version) = (AtomicCoordinates::from_layout(&data)?, data.version());
+        drop(data);
+        let Some(details) = new_details(changes, self.shown_version, version) else {
+            return Ok(()); // the scene already has these changes
+        };
+        self.shown_version = version;
         if self.scene.molecule.is_none() {
             self.scene
                 .show_atomic_coordinates(&self.device, &self.settings, coordinates, true);
             return Ok(());
         }
         self.scene
-            .update_molecule(coordinates, details, &self.device, &self.settings)
+            .update_molecule(coordinates, &details, &self.device, &self.settings)
     }
 
-    /// Follows the size of the frame.
-    fn resize(&mut self, width: u32, height: u32) {
+    /// Follows the size of the frame; true if it has changed.
+    fn resize(&mut self, width: u32, height: u32) -> bool {
         let (width, height) = (width.max(1), height.max(1));
         if (width, height) == (self.config.width, self.config.height) {
-            return;
+            return false;
         }
         self.config.width = width;
         self.config.height = height;
         (self.target, self.target_view) = Renderer::create_color_target(&self.device, width, height, FORMAT);
         self.scene.resize(&self.device, &self.queue, &self.config);
         self.scene.projection_manager.set_viewport(width, height);
+        true
     }
 
     /// The atom under a point of the frame (0: none).
@@ -344,5 +380,24 @@ impl Visualizer {
 fn send_panel_patch(window: &Window, operations: Vec<Value>) {
     if !operations.is_empty() {
         window.panel_patch(&Value::Array(operations));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn details_apply_only_to_the_data_they_describe() {
+        let changes = [(5, json!({"action": "remove_atoms", "indices": [0]})), (6, json!({"action": "add_atom"}))];
+        // the data has both changes and nothing later
+        assert_eq!(new_details(&changes, 4, 6), Some(vec![changes[0].1.clone(), changes[1].1.clone()]));
+        // the first change is in the scene already
+        assert_eq!(new_details(&changes, 5, 6), Some(vec![changes[1].1.clone()]));
+        // a write after the notice: the data is ahead of the details, the change counts as unknown
+        assert_eq!(new_details(&changes, 4, 7), Some(vec![Value::Null]));
+        // the scene read these changes earlier
+        assert_eq!(new_details(&changes, 7, 7), None);
     }
 }

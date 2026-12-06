@@ -92,16 +92,14 @@ impl PerspectiveProjection {
         let half_fov_rad = (self.fov / 2.0).to_radians();
         let tan_half_fov = half_fov_rad.tan();
 
-        let fov: f32;
-
-        if self.width <= self.height {
+        let fov: f32 = if self.width <= self.height {
             // Portrait or square viewport: FOV applies to horizontal axis (narrower)
             // Calculate vertical FOV from horizontal FOV to maintain proper scaling
-            fov = (2.0 * (tan_half_fov / aspect).atan()).to_degrees();
+            (2.0 * (tan_half_fov / aspect).atan()).to_degrees()
         } else {
             // Landscape viewport: FOV applies to vertical axis (standard behavior)
-            fov = self.fov;
-        }
+            self.fov
+        };
 
         self.matrix.set_to_identity();
         self.matrix.perspective(fov, aspect, self.near_plane, self.far_plane);

@@ -10,7 +10,7 @@ const BOHR2ANGSTROM: f64 = 0.529177210903;
 /// Parses a line containing grid dimensions and step vector.
 /// Format: "N1 vx vy vz"
 fn parse_grid_line(line: &str, line_number: usize) -> Result<(i32, Vec<f64>), String> {
-    let parts: Vec<&str> = line.trim().split_whitespace().collect();
+    let parts: Vec<&str> = line.split_whitespace().collect();
     if parts.len() < 4 {
         return Err(format!(
             "Invalid grid line at line {}, expected 4 values.",
@@ -45,7 +45,7 @@ pub fn test(content: &str) -> Result<bool, String> {
 
     // Line 3 (index 2): number of atoms and origin coordinates
     // Format: "N_atom Ox Oy Oz [nval]"
-    let header_parts: Vec<&str> = lines[2].trim().split_whitespace().collect();
+    let header_parts: Vec<&str> = lines[2].split_whitespace().collect();
     if header_parts.len() < 4 {
         return Ok(false);
     }
@@ -64,8 +64,8 @@ pub fn test(content: &str) -> Result<bool, String> {
 
     // Lines 4-6 (indices 3-5): grid dimensions and vectors
     // Format: "N vx vy vz"
-    for i in 3..6 {
-        let grid_parts: Vec<&str> = lines[i].trim().split_whitespace().collect();
+    for line in &lines[3..6] {
+        let grid_parts: Vec<&str> = line.split_whitespace().collect();
         if grid_parts.len() < 4 {
             return Ok(false);
         }
@@ -126,7 +126,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
     let (line_number, header_line) = lines
         .next()
         .ok_or_else(|| "Unexpected end of file, expected header line.".to_string())?;
-    let header_parts: Vec<&str> = header_line.trim().split_whitespace().collect();
+    let header_parts: Vec<&str> = header_line.split_whitespace().collect();
 
     if header_parts.len() < 4 {
         return Err(format!(
@@ -184,7 +184,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
         let (line_number, atom_line) = lines
             .next()
             .ok_or_else(|| "Unexpected end of file, expected atom data.".to_string())?;
-        let parts: Vec<&str> = atom_line.trim().split_whitespace().collect();
+        let parts: Vec<&str> = atom_line.split_whitespace().collect();
 
         if parts.len() < 5 {
             return Err(format!(
@@ -222,7 +222,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
         let (line_number, dset_line) = lines
             .next()
             .ok_or_else(|| "Unexpected end of file, expected DSET_IDS line.".to_string())?;
-        let parts: Vec<&str> = dset_line.trim().split_whitespace().collect();
+        let parts: Vec<&str> = dset_line.split_whitespace().collect();
 
         if !parts.is_empty() {
             let num_ids: i32 = parts[0].parse().unwrap_or(1);
@@ -243,7 +243,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
 
     // Collect remaining lines and parse all values
     for (line_number, data_line) in lines {
-        for value_str in data_line.trim().split_whitespace() {
+        for value_str in data_line.split_whitespace() {
             let value: f64 = value_str.parse().map_err(|_| {
                 format!("Invalid volumetric data value at line {}.", line_number + 1)
             })?;

@@ -12,7 +12,6 @@ src/egui_program адаптер egui к program::Program SDK: ввод хост�
                  буфер обмена (arboard); raster.rs — программный растеризатор (текстуры, цвета
                  вершин, клип, альфа)
 src/main.rs      EguiApp, контрольная панель, program::run
-src/elements.rs  символы элементов
 ```
 
 - **Окно правит корень своего поддерева** — узел `atomic_coordinates`, на котором оно открыто.

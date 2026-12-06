@@ -16,6 +16,15 @@ use super::utils::color_to_id;
 use super::vertex_buffer::VertexBuffer;
 use super::volume_cube::VolumeCube;
 
+/// An image to export: `width × height` pixels on `background`, cropped to the content if `crop`.
+#[derive(Clone, Copy)]
+pub struct ImageRequest {
+    pub width: u32,
+    pub height: u32,
+    pub background: Color,
+    pub crop: bool,
+}
+
 pub struct Scene {
     pub projection_manager: ProjectionManager,
     pub transform: Transform,
@@ -360,12 +369,9 @@ impl Scene {
 
             render_pass.set_pipeline(&self.renderer.picking_pipeline);
 
-            match &self.molecule {
-                Some(molecule) => {
-                    render_pass.set_bind_group(0, &self.renderer.bind_group, &[]);
-                    molecule.render_picking_frame(&mut render_pass);
-                }
-                None => {}
+            if let Some(molecule) = &self.molecule {
+                render_pass.set_bind_group(0, &self.renderer.bind_group, &[]);
+                molecule.render_picking_frame(&mut render_pass);
             };
         }
 
@@ -521,19 +527,17 @@ impl Scene {
         }
     }
 
-    /// Renders an image of `width × height` pixels (RGBA, rows top to bottom), supersampled when
-    /// the GPU allows it, cropped to the content if asked. Waits for the GPU.
+    /// Renders the image of `request` (RGBA, rows top to bottom), supersampled when the GPU allows
+    /// it. Waits for the GPU.
     pub fn export_image(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         config: &Config,
         surface_config: &wgpu::SurfaceConfiguration,
-        width: u32,
-        height: u32,
-        background: Color,
-        crop: bool,
+        request: &ImageRequest,
     ) -> Result<(u32, u32, Vec<u8>), String> {
+        let ImageRequest { width, height, background, crop } = *request;
         validate_export_size(width, height)?;
         let (render_w, render_h, downsample) = ssaa_export_size(width, height);
         let previous = (surface_config.width, surface_config.height);

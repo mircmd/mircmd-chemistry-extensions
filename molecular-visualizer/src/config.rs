@@ -72,6 +72,14 @@ impl Style {
                 color: Color::new(0.0, 0.98, 1.0, 1.0),
             },
         );
+        // an atom without an element (a ghost, a dummy), as the visualizer of v0.2.0 drew it
+        atoms.insert(
+            0,
+            Atom {
+                radius: 0.13,
+                color: Color::new(0.0, 0.98, 1.0, 1.0),
+            },
+        );
         atoms.insert(
             1,
             Atom {

@@ -1,3 +1,4 @@
+use super::config::Style;
 use super::core::{CharInstanceData, InstanceData, Mat4, Vec3};
 use super::types::Color;
 use super::utils::get_model_matrix;
@@ -40,6 +41,7 @@ pub struct Atom {
 }
 
 impl Atom {
+    /// A new atom; its selection sphere and label follow `style`.
     pub fn new(
         number: i32,
         atomic_number: i32,
@@ -47,11 +49,7 @@ impl Atom {
         radius: f32,
         color: Color,
         picking_color: Color,
-        bounding_sphere_color: Color,
-        bounding_sphere_scale_factor: f32,
-        label_visible: bool,
-        symbol_visible: bool,
-        number_visible: bool,
+        style: &Style,
     ) -> Self {
         Self {
             number,
@@ -60,15 +58,15 @@ impl Atom {
             radius,
             color,
             picking_color,
-            bounding_sphere_color,
-            bounding_sphere_scale_factor,
+            bounding_sphere_color: style.selected_atom.color,
+            bounding_sphere_scale_factor: style.selected_atom.scale_factor,
             visible: true,
             highlighted: false,
             selected: false,
             selection_order: 0,
-            label_visible,
-            symbol_visible,
-            number_visible,
+            label_visible: style.atom_label.label_visible,
+            symbol_visible: style.atom_label.symbol_visible,
+            number_visible: style.atom_label.number_visible,
         }
     }
 
@@ -98,7 +96,7 @@ impl Atom {
 
         InstanceData {
             model_matrix: get_model_matrix(&transform),
-            color: color,
+            color,
             picking_color: self.picking_color,
             lighting_model: if bounding_sphere { 0 } else { 1 },
             ray_casting_type: 1,
@@ -151,11 +149,10 @@ impl Atom {
         let mut data = Vec::new();
 
         let mut text = String::new();
-        if symbol_visible {
-            if let Some(element) = crate::shared_lib::periodic_table::get_element_by_number(self.atomic_number) {
-                text.push_str(&element.symbol);
+        if symbol_visible
+            && let Some(element) = mircmd_chemistry_data::elements::by_number(self.atomic_number) {
+                text.push_str(element.symbol);
             }
-        }
         if number_visible {
             text.push_str(&self.number.to_string());
         }

@@ -1,7 +1,7 @@
 use serde_json::Value;
+use mircmd_chemistry_data::elements;
 
 use crate::calculations::Atoms;
-use crate::shared_lib::periodic_table::get_element_by_number;
 use crate::shared_lib::types::AtomicCoordinates;
 
 use super::atom::{Atom, AtomInfo};
@@ -89,11 +89,7 @@ impl Molecule {
                 atom_radius,
                 atom.color,
                 id_to_color(i + 1),
-                config.style.selected_atom.color,
-                config.style.selected_atom.scale_factor,
-                config.style.atom_label.label_visible,
-                config.style.atom_label.symbol_visible,
-                config.style.atom_label.number_visible,
+                &config.style,
             ));
         }
 
@@ -179,13 +175,13 @@ impl Molecule {
         )
     }
 
-    fn create_bonds_instance_buffer(bonds: &Vec<Bond>, device: &wgpu::Device) -> wgpu::Buffer {
+    fn create_bonds_instance_buffer(bonds: &[Bond], device: &wgpu::Device) -> wgpu::Buffer {
         create_instance_buffer(
             &bonds
                 .iter()
                 .filter(|item| item.visible)
                 .map(|item| item.get_instance_data())
-                .collect(),
+                .collect::<Vec<_>>(),
             device,
             "Bonds Instance Buffer",
         )
@@ -212,14 +208,14 @@ impl Molecule {
 
         // Same atom already highlighted - return info without updating buffer
         if self.highlighted_atom == index {
-            let element = match get_element_by_number(self.atoms[index - 1].atomic_number) {
+            let element = match elements::by_number(self.atoms[index - 1].atomic_number) {
                 Some(e) => e,
                 None => return (None, false),
             };
             return (Some(AtomInfo::new(element.symbol.to_string(), index)), false);
         }
 
-        let element = match get_element_by_number(self.atoms[index - 1].atomic_number) {
+        let element = match elements::by_number(self.atoms[index - 1].atomic_number) {
             Some(e) => e,
             None => return (None, false),
         };
@@ -519,11 +515,7 @@ impl Molecule {
                     radius,
                     style.color,
                     id_to_color(i + 1),
-                    config.style.selected_atom.color,
-                    config.style.selected_atom.scale_factor,
-                    config.style.atom_label.label_visible,
-                    config.style.atom_label.symbol_visible,
-                    config.style.atom_label.number_visible,
+                    &config.style,
                 ));
             }
             let atom = &mut self.atoms[i];

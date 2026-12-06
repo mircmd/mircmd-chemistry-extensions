@@ -18,11 +18,10 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
     let mut lines = content.lines().peekable();
 
     while let Some(line) = lines.next() {
-        if line.contains("CHARGE OF MOLECULE") {
-            if let Some(value) = line.split_whitespace().last().and_then(|item| item.parse().ok()) {
+        if line.contains("CHARGE OF MOLECULE")
+            && let Some(value) = line.split_whitespace().last().and_then(|item| item.parse().ok()) {
                 geometry.charge = value;
             }
-        }
         if line.contains("EQUILIBRIUM GEOMETRY LOCATED") {
             geometry.is_optimization = true;
             geometry.optimized = true;

@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Valery Vishnevskiy and Yury Vishnevskiy
 // Licensed under the Apache 2.0 License
 
-//! Binary layouts of the chemistry node types.
+//! Chemistry data shared by the extensions: the binary layouts of the node types and the table of
+//! elements (`elements`).
 //!
 //! A node's data lives once in the host's shared memory and is mapped read-only into every
 //! extension that works with it, so it must be readable in place: no decoding into owned
@@ -20,6 +21,7 @@
 //! Empty data (0 bytes) is a valid empty object of any type. See README.md for the layouts.
 
 pub mod atomic_coordinates;
+pub mod elements;
 pub mod molecule;
 pub mod volume_cube;
 
@@ -73,7 +75,7 @@ pub(crate) fn slice<'a, T: Copy>(data: &'a [u8], offset: usize, count: usize, wh
         _ => return Err(format!("{what}: the data is shorter than its header says")),
     }
     let ptr = data[offset..].as_ptr();
-    if (ptr as usize) % std::mem::align_of::<T>() != 0 {
+    if !(ptr as usize).is_multiple_of(std::mem::align_of::<T>()) {
         return Err(format!("{what}: the data is not aligned to {} bytes", std::mem::align_of::<T>()));
     }
     // SAFETY: bounds and alignment are checked above; i32/u32/f64 accept any bit pattern.

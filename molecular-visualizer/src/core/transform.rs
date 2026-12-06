@@ -48,7 +48,7 @@ impl Transform {
     }
 
     pub fn get_matrix(&mut self) -> &Mat4<f32> {
-        if self.dirty == true {
+        if self.dirty {
             self.update_matrix();
         }
         &self.matrix

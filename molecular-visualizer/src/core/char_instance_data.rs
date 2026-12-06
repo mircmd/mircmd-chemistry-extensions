@@ -78,10 +78,10 @@ impl CharInstanceData {
     }
 }
 
-pub fn create_char_instance_buffer(data: &Vec<CharInstanceData>, device: &wgpu::Device, label: &str) -> wgpu::Buffer {
+pub fn create_char_instance_buffer(data: &[CharInstanceData], device: &wgpu::Device, label: &str) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some(label),
-        contents: bytemuck::cast_slice(&data),
+        contents: bytemuck::cast_slice(data),
         usage: wgpu::BufferUsages::VERTEX,
     })
 }

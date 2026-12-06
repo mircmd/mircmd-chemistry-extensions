@@ -36,13 +36,11 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
 
 fn parse_charge(geometry: &mut QcGeometry, line: &str) {
     let items: Vec<&str> = line.split_whitespace().collect();
-    if let Some(index) = items.iter().position(|item| *item == "charge") {
-        if let Some(value) = items.get(index + 2) {
-            if let Ok(charge) = value.trim_matches(|c| c == ',' || c == ':').parse() {
+    if let Some(index) = items.iter().position(|item| *item == "charge")
+        && let Some(value) = items.get(index + 2)
+            && let Ok(charge) = value.trim_matches(|c| c == ',' || c == ':').parse() {
                 geometry.charge = charge;
             }
-        }
-    }
 }
 
 fn skip_geometry_header<'a, I: Iterator<Item = &'a str>>(lines: &mut std::iter::Peekable<I>) {

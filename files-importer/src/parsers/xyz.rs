@@ -2,9 +2,9 @@
 // Licensed under the Apache 2.0 License
 
 use regex::Regex;
+use mircmd_chemistry_data::elements;
 
 use super::super::types::{Node, NodeId, Tree};
-use super::super::periodic_table::get_element_by_symbol;
 use super::super::types::{AtomicCoordinates, Molecule};
 
 #[derive(PartialEq)]
@@ -122,7 +122,7 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
                 atom_coord_z = Vec::with_capacity(num_atoms);
             }
             ParserState::Cards => {
-                let items: Vec<&str> = line.trim().split_whitespace().collect();
+                let items: Vec<&str> = line.split_whitespace().collect();
                 if items.len() < 4 {
                     return Err(format!("Invalid atom card at line {}.", line_number + 1));
                 }
@@ -130,9 +130,9 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
                 let atomic_num = match items[0].parse::<i32>() {
                     Ok(num) => num,
                     Err(_) => {
-                        get_element_by_symbol(items[0])
+                        elements::by_symbol(items[0])
+                            .map(|e| e.atomic_number)
                             .ok_or(format!("Invalid atom at line {}.", line_number + 1))?
-                            .atomic_number
                     }
                 };
 

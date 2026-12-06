@@ -15,11 +15,10 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
     let mut lines = content.lines().peekable();
 
     while let Some(line) = lines.next() {
-        if line.contains("CHARGE ON SYSTEM =") {
-            if let Some(value) = line.split_whitespace().nth(5).and_then(|item| item.parse().ok()) {
+        if line.contains("CHARGE ON SYSTEM =")
+            && let Some(value) = line.split_whitespace().nth(5).and_then(|item| item.parse().ok()) {
                 geometry.charge = value;
             }
-        }
         if line.contains("GEOMETRY OPTIMISED") || line.contains("GRADIENTS WERE SATISFIED") {
             geometry.is_optimization = true;
             geometry.optimized = true;

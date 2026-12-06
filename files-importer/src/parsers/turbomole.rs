@@ -46,9 +46,9 @@ fn read_coord_block<'a, I: Iterator<Item = &'a str>>(lines: &mut std::iter::Peek
         }
         lines.next();
         let items: Vec<&str> = line.split_whitespace().collect();
-        if items.len() >= 4 {
-            if let Some(atomic_num) = qc::atomic_number_from_token(items[3]) {
-                if let (Ok(x), Ok(y), Ok(z)) = (items[0].parse(), items[1].parse(), items[2].parse()) {
+        if items.len() >= 4
+            && let Some(atomic_num) = qc::atomic_number_from_token(items[3])
+                && let (Ok(x), Ok(y), Ok(z)) = (items[0].parse(), items[1].parse(), items[2].parse()) {
                     frame.push(
                         atomic_num,
                         qc::bohr_to_angstrom(x),
@@ -56,8 +56,6 @@ fn read_coord_block<'a, I: Iterator<Item = &'a str>>(lines: &mut std::iter::Peek
                         qc::bohr_to_angstrom(z),
                     );
                 }
-            }
-        }
     }
     frame
 }

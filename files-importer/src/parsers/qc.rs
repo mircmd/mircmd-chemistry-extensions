@@ -2,9 +2,9 @@
 // Licensed under the Apache 2.0 License
 
 use std::iter::Peekable;
+use mircmd_chemistry_data::elements;
 
 use super::super::types::{Node, NodeId, Tree};
-use super::super::periodic_table::get_element_by_symbol;
 use super::super::types::{AtomicCoordinates, Molecule};
 
 pub const BOHR2ANGSTROM: f64 = 0.529177210903;
@@ -106,7 +106,7 @@ pub fn atomic_number_from_token(token: &str) -> Option<i32> {
     match symbol.as_str() {
         "D" | "T" => Some(1),
         "Gh" | "Bq" | "Ghost" => Some(-1),
-        _ => get_element_by_symbol(&symbol).map(|element| element.atomic_number),
+        _ => elements::by_symbol(&symbol).map(|e| e.atomic_number),
     }
 }
 

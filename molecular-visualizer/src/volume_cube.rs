@@ -88,8 +88,8 @@ impl VolumeCube {
             if value < 0.0 { -1.0 } else { 1.0 },
         )?;
         let mut surfaces = vec![first];
-        if inverse && value != 0.0 {
-            if let Ok(inverted) = Isosurface::try_new(
+        if inverse && value != 0.0
+            && let Ok(inverted) = Isosurface::try_new(
                 device,
                 &self.data,
                 group_id + 2,
@@ -100,7 +100,6 @@ impl VolumeCube {
             ) {
                 surfaces.push(inverted);
             }
-        }
         Ok(surfaces)
     }
 

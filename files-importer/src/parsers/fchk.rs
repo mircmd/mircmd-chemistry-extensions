@@ -18,11 +18,10 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
     let mut lines = content.lines().peekable();
 
     while let Some(line) = lines.next() {
-        if line.starts_with("Charge") {
-            if let Some(value) = line.split_whitespace().last().and_then(|item| item.parse().ok()) {
+        if line.starts_with("Charge")
+            && let Some(value) = line.split_whitespace().last().and_then(|item| item.parse().ok()) {
                 geometry.charge = value;
             }
-        }
         if line.starts_with("Atomic numbers") {
             let count = block_count(line);
             atomic_num = qc::read_numbers(&mut lines, count)

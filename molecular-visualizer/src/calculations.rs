@@ -1,6 +1,7 @@
 //! Geometrical parameters of selected atoms, as in the Python visualizer: the same formulas and output.
 
-use crate::shared_lib::periodic_table::get_element_by_number;
+use mircmd_chemistry_data::elements;
+
 use crate::shared_lib::types::AtomicCoordinates;
 
 type Point = [f64; 3];
@@ -80,7 +81,7 @@ impl Atoms<'_> {
     }
 
     fn name(&self, i: usize) -> String {
-        let symbol = get_element_by_number(self.data.atomic_num[i]).map_or(String::new(), |e| e.symbol.to_string());
+        let symbol = elements::by_number(self.data.atomic_num[i]).map_or(String::new(), |e| e.symbol.to_string());
         format!("{symbol}{}", i + 1)
     }
 
@@ -193,11 +194,10 @@ impl Atoms<'_> {
                 } else {
                     None
                 };
-                if let Some(t) = new_torsion {
-                    if !torsions.contains(&t) && !torsions.contains(&[t[3], t[2], t[1], t[0]]) {
+                if let Some(t) = new_torsion
+                    && !torsions.contains(&t) && !torsions.contains(&[t[3], t[2], t[1], t[0]]) {
                         torsions.push(t);
                     }
-                }
                 let plane = if b == d1 {
                     Some([d2, b, a, c])
                 } else if b == d2 {

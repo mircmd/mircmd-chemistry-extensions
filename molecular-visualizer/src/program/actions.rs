@@ -6,12 +6,13 @@
 
 use mircmd_extension_sdk::Channel;
 use mircmd_extension_sdk::program::Window;
+use mircmd_chemistry_data::elements;
 use serde_json::{Value, json};
 
 use super::{Visualizer, dialogs, panel, send_panel_patch};
 use crate::calculations::Atoms;
 use crate::core::Vec3;
-use crate::shared_lib::periodic_table::get_element_by_symbol;
+use crate::scene::ImageRequest;
 use crate::types::Color;
 
 const ATOM_H: i32 = 1;
@@ -20,6 +21,9 @@ pub(super) fn apply(v: &mut Visualizer, window: &mut Window, action: &str, paylo
     let Some((id, kind)) = action.split_once(':') else {
         return;
     };
+    if !for_this_window(id, payload) {
+        return;
+    }
     // the widgets of a dialog are not in the panel, and the panel's values are not sent for them
     if id.starts_with("dialog_") || id.ends_with("_dialog") {
         dialog_action(v, window, id, kind, payload);
@@ -39,6 +43,16 @@ pub(super) fn apply(v: &mut Visualizer, window: &mut Window, action: &str, paylo
     }
     operations.extend(panel::values(v, id));
     send_panel_patch(window, operations);
+}
+
+/// The cells of the tree of isosurfaces carry the number of an isosurface of the active window: with
+/// "Apply for all" another window has other isosurfaces under these numbers, so only the active one
+/// (`instance_index` 0) acts on them.
+fn for_this_window(id: &str, payload: &Value) -> bool {
+    let surface_cell = ["surface_color_", "surface_visible_", "surface_delete_"]
+        .iter()
+        .any(|prefix| id.starts_with(prefix));
+    !surface_cell || payload["instance_index"].as_u64().unwrap_or(0) == 0
 }
 
 fn tree_rows(v: &Visualizer) -> usize {
@@ -323,7 +337,7 @@ fn dialog_action(v: &mut Visualizer, window: &mut Window, id: &str, kind: &str, 
         }
         ("cloak_dialog", "ok") => {
             let symbol = payload["dialog_symbol"].as_str().unwrap_or_default();
-            match get_element_by_symbol(symbol.trim()) {
+            match elements::by_typed_symbol(symbol) {
                 Some(element) => {
                     let number = element.atomic_number;
                     v.scene.edit_molecule(&v.device.clone(), &v.settings, |m| {
@@ -365,16 +379,8 @@ pub(super) fn adjust_axes_length(v: &mut Visualizer) {
 }
 
 fn save_image(v: &mut Visualizer, window: &Window, width: u32, height: u32, background: Color, crop: bool, path: &str) {
-    let image = v.scene.export_image(
-        &v.device,
-        &v.queue,
-        &v.settings,
-        &v.config,
-        width,
-        height,
-        background,
-        crop,
-    );
+    let request = ImageRequest { width, height, background, crop };
+    let image = v.scene.export_image(&v.device, &v.queue, &v.settings, &v.config, &request);
     let error = match image {
         // the user may refuse to overwrite a file: nothing to tell then
         Ok((width, height, rgba)) => match window.save_image(path, width, height, &rgba) {
@@ -402,4 +408,19 @@ fn sanitize_filename(name: &str) -> String {
         .map(|c| if c == '.' || c == ' ' || c == '/' { '_' } else { c })
         .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-')
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_cells_of_isosurfaces_act_only_in_the_active_window() {
+        let other = json!({"instance_index": 1});
+        assert!(!for_this_window("surface_color_3", &other));
+        assert!(!for_this_window("surface_delete_3", &other));
+        assert!(for_this_window("surface_visible_3", &json!({"instance_index": 0})));
+        assert!(for_this_window("axes_x_color", &other)); // the same in every window
+    }
 }

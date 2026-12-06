@@ -4,7 +4,7 @@ version = "1.0.0"
 edition = "2024"
 publish = false
 
-# Binary layouts of the chemistry node types: read in place, without decoding.
+# Binary layouts of the chemistry node types (read in place, without decoding) and the table of elements.
 [lib]
 crate-type = ["rlib"]
 

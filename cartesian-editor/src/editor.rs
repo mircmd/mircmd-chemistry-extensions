@@ -9,8 +9,8 @@
 //! the data (`replace`). The details sent with a change let other programs update incrementally
 //! (the Molecular Visualizer does).
 
-use crate::elements;
 use mircmd_chemistry_data::atomic_coordinates::{self, Layout, View};
+use mircmd_chemistry_data::elements;
 use serde_json::{Value, json};
 use std::ops::RangeInclusive;
 
@@ -67,12 +67,12 @@ impl Default for Draft {
 
 impl Draft {
     fn atom(&self) -> Option<(i32, [f64; 3])> {
-        let number = elements::atomic_number(&self.symbol)?;
+        let number = elements::by_typed_symbol(&self.symbol)?.atomic_number;
         Some((number, [parse_number(&self.xyz[0])?, parse_number(&self.xyz[1])?, parse_number(&self.xyz[2])?]))
     }
 
     pub fn symbol_valid(&self) -> bool {
-        elements::atomic_number(&self.symbol).is_some()
+        elements::by_typed_symbol(&self.symbol).is_some()
     }
 
     pub fn number_valid(text: &str) -> bool {
@@ -121,7 +121,7 @@ impl Editor {
         let decimals = self.decimals;
         match column {
             Column::Tag => (index + 1).to_string(),
-            Column::Symbol => elements::symbol(view.atomic_num[index]).unwrap_or("?").to_string(),
+            Column::Symbol => elements::by_number(view.atomic_num[index]).map_or("?", |e| e.symbol).to_string(),
             Column::X => format!("{:.decimals$}", view.x[index]),
             Column::Y => format!("{:.decimals$}", view.y[index]),
             Column::Z => format!("{:.decimals$}", view.z[index]),
@@ -140,7 +140,7 @@ impl Editor {
         match column {
             Column::Tag => return self.change_tag(host, row, index, value),
             Column::Symbol => {
-                let Some(number) = elements::atomic_number(value) else {
+                let Some(number) = elements::by_typed_symbol(value).map(|e| e.atomic_number) else {
                     return self.reject(format!("Unknown element symbol: {}", value.trim()));
                 };
                 host.write(layout.atomic_num + 4 * index, &number.to_le_bytes())?;

@@ -10,7 +10,6 @@
 
 mod editor;
 mod egui_program;
-mod elements;
 mod ui;
 
 use editor::DECIMALS;

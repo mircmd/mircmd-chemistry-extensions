@@ -2,9 +2,9 @@
 // Licensed under the Apache 2.0 License
 
 use regex::Regex;
+use mircmd_chemistry_data::elements;
 
 use super::super::types::{Node, NodeId, Tree};
-use super::super::periodic_table::get_element_by_symbol;
 use super::super::types::AtomicCoordinates;
 
 #[derive(PartialEq)]
@@ -20,14 +20,13 @@ fn get_format_version(line: &str) -> Option<i32> {
 
     if line.trim().starts_with("UNEX") {
         let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() >= 2 {
-            if let Some(caps) = version_regex.captures(parts[1]) {
+        if parts.len() >= 2
+            && let Some(caps) = version_regex.captures(parts[1]) {
                 let major: i32 = caps.get(1)?.as_str().parse().ok()?;
                 let minor: i32 = caps.get(2)?.as_str().parse().ok()?;
                 let patch: i32 = caps.get(3)?.as_str().parse().ok()?;
                 return Some(1_000_000 * major + 10_000 * minor + patch);
             }
-        }
     }
     None
 }
@@ -106,8 +105,8 @@ fn parse_unex1x(content: &str, file_name: &str) -> Result<Tree, String> {
                     break;
                 }
                 let items: Vec<&str> = block_line.split_whitespace().collect();
-                if items.len() >= 7 {
-                    if let (Ok(num), Ok(x), Ok(y), Ok(z)) = (
+                if items.len() >= 7
+                    && let (Ok(num), Ok(x), Ok(y), Ok(z)) = (
                         items[2].parse::<i32>(),
                         items[4].parse::<f64>(),
                         items[5].parse::<f64>(),
@@ -118,7 +117,6 @@ fn parse_unex1x(content: &str, file_name: &str) -> Result<Tree, String> {
                         atom_coord_y.push(y);
                         atom_coord_z.push(z);
                     }
-                }
             }
 
             let coords = AtomicCoordinates {
@@ -266,8 +264,8 @@ fn parse_unex2x(content: &str, file_name: &str) -> Result<Tree, String> {
 
                 match xyz_format {
                     Unex2XyzFormat::Unex => {
-                        if items.len() >= 7 {
-                            if let (Ok(num), Ok(x), Ok(y), Ok(z)) = (
+                        if items.len() >= 7
+                            && let (Ok(num), Ok(x), Ok(y), Ok(z)) = (
                                 items[2].parse::<i32>(),
                                 items[4].parse::<f64>(),
                                 items[5].parse::<f64>(),
@@ -278,13 +276,12 @@ fn parse_unex2x(content: &str, file_name: &str) -> Result<Tree, String> {
                                 atom_coord_y.push(y);
                                 atom_coord_z.push(z);
                             }
-                        }
                     }
                     Unex2XyzFormat::Mol => {
                         if items.len() >= 4 {
-                            let at_num = get_element_by_symbol(items[0])
-                                .ok_or(format!("Invalid atom symbol {}", items[0]))?
-                                .atomic_number;
+                            let at_num = elements::by_symbol(items[0])
+                                .map(|e| e.atomic_number)
+                                .ok_or(format!("Invalid atom symbol {}", items[0]))?;
 
                             let x: f64 = items[1]
                                 .parse()

@@ -7,7 +7,7 @@ use super::vertex_buffer::VertexBuffer;
 use crate::shared_lib::types::VolumeCube as VolumeCubeData;
 use wgpu::util::DeviceExt;
 
-pub const BOHR2ANGSTROM: f32 = 0.529177210903;
+pub const BOHR2ANGSTROM: f32 = 0.529_177_2;
 const COLOR_BYTE_OFFSET: u64 = 64;
 
 pub struct Isosurface {

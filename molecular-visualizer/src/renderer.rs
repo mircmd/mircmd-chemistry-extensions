@@ -306,6 +306,8 @@ impl Renderer {
         (self.width, self.height)
     }
 
+    // The settings that differ between the pipelines of the renderer, as wgpu names them.
+    #[allow(clippy::too_many_arguments)]
     fn create_pipeline(
         device: &wgpu::Device,
         pipeline_layout: &wgpu::PipelineLayout,
@@ -381,8 +383,8 @@ impl Renderer {
             mip_level_count: 1,
             sample_count,
             dimension: wgpu::TextureDimension::D2,
-            format: format,
-            usage: usage,
+            format,
+            usage,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());

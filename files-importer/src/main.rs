@@ -8,12 +8,12 @@
 //! staging buffers that become the host's shared memory).
 
 mod parsers;
-mod periodic_table;
 mod types;
 
 use mircmd_extension_sdk::Level;
 use mircmd_extension_sdk::importer::{self, Context, Import, NodeId};
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::path::Path;
 use types::Tree;
 
@@ -67,16 +67,33 @@ fn parse(content: &str, file_name: &str) -> Result<Option<Tree>, String> {
 
 /// Hands the nodes to the host, parents first.
 fn add_tree(ctx: &mut Context, tree: Tree) -> Result<(), String> {
-    let mut nodes: Vec<Option<types::Node>> = tree.nodes.into_iter().map(Some).collect();
-    let index = |nodes: &[Option<types::Node>], id| nodes.iter().position(|n| n.as_ref().is_some_and(|n| n.id == id));
-    let mut stack: Vec<(types::NodeId, Option<NodeId>)> = vec![(tree.root, None)];
-    while let Some((id, parent)) = stack.pop() {
-        let at = index(&nodes, id).ok_or_else(|| format!("Missing or repeated node {id}"))?;
-        let node = nodes[at].take().unwrap();
-        let host_id = ctx.add_node(parent, &node.name, &node.type_id, &node.data)?;
-        stack.extend(node.children.iter().rev().map(|&child| (child, Some(host_id))));
+    let mut host_ids: Vec<NodeId> = Vec::new();
+    for (node, parent) in parents_first(tree)? {
+        let parent = parent.map(|at| host_ids[at]);
+        host_ids.push(ctx.add_node(parent, &node.name, &node.type_id, &node.data)?);
     }
     Ok(())
+}
+
+/// The nodes of the tree in the order the host takes them: a parent before its children, the
+/// children in order; with each the place of its parent in this order. Linear in the number of nodes.
+fn parents_first(tree: Tree) -> Result<Vec<(types::Node, Option<usize>)>, String> {
+    let mut nodes: HashMap<types::NodeId, types::Node> = HashMap::with_capacity(tree.nodes.len());
+    for node in tree.nodes {
+        if let Some(repeated) = nodes.insert(node.id, node) {
+            return Err(format!("Repeated node {}", repeated.id));
+        }
+    }
+    let mut ordered = Vec::with_capacity(nodes.len());
+    let mut stack: Vec<(types::NodeId, Option<usize>)> = vec![(tree.root, None)];
+    while let Some((id, parent)) = stack.pop() {
+        // a node met twice is gone the second time
+        let node = nodes.remove(&id).ok_or_else(|| format!("Missing or repeated node {id}"))?;
+        let at = ordered.len();
+        stack.extend(node.children.iter().rev().map(|&child| (child, Some(at))));
+        ordered.push((node, parent));
+    }
+    Ok(ordered)
 }
 
 fn import(ctx: &mut Context, path: &Path) -> Result<Import, String> {
@@ -99,4 +116,42 @@ fn import(ctx: &mut Context, path: &Path) -> Result<Import, String> {
 
 fn main() {
     importer::run(|ctx, path| import(ctx, path).into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(id: types::NodeId, children: &[types::NodeId]) -> types::Node {
+        types::Node { id, name: id.to_string(), type_id: "t".into(), data: Vec::new(), children: children.to_vec() }
+    }
+
+    fn order(tree: Tree) -> Result<Vec<(types::NodeId, Option<usize>)>, String> {
+        Ok(parents_first(tree)?.into_iter().map(|(node, parent)| (node.id, parent)).collect())
+    }
+
+    #[test]
+    fn parents_come_before_their_children_in_order() {
+        let tree = Tree { root: 1, nodes: vec![node(3, &[]), node(1, &[2, 4]), node(2, &[3]), node(4, &[])] };
+        assert_eq!(order(tree), Ok(vec![(1, None), (2, Some(0)), (3, Some(1)), (4, Some(0))]));
+    }
+
+    #[test]
+    fn a_missing_or_repeated_node_is_an_error() {
+        let missing = Tree { root: 1, nodes: vec![node(1, &[2])] };
+        assert!(order(missing).is_err());
+        let twice = Tree { root: 1, nodes: vec![node(1, &[2, 2]), node(2, &[])] };
+        assert!(order(twice).is_err());
+        let repeated = Tree { root: 1, nodes: vec![node(1, &[]), node(1, &[])] };
+        assert!(order(repeated).is_err());
+    }
+
+    #[test]
+    fn a_trajectory_of_many_nodes_is_ordered_quickly() {
+        let n = 200_000;
+        let mut nodes: Vec<types::Node> = (1..=n).map(|id| node(id, &[])).collect();
+        nodes.push(node(0, &(1..=n).collect::<Vec<_>>()));
+        let ordered = order(Tree { root: 0, nodes }).unwrap();
+        assert_eq!((ordered.len(), ordered[n as usize]), (n as usize + 1, (n, Some(0))));
+    }
 }

@@ -1,4 +1,5 @@
-use crate::shared_lib::periodic_table::get_element_by_number;
+use mircmd_chemistry_data::elements;
+
 use crate::shared_lib::types::AtomicCoordinates;
 
 pub struct Bond {
@@ -27,7 +28,7 @@ pub fn build(data: &AtomicCoordinates, geom_bond_tolerance: f64) -> Vec<Bond> {
             continue;
         }
 
-        let element = match get_element_by_number(atomic_number) {
+        let element = match elements::by_number(atomic_number) {
             Some(element) => element,
             None => continue,
         };
@@ -58,8 +59,7 @@ pub fn build(data: &AtomicCoordinates, geom_bond_tolerance: f64) -> Vec<Bond> {
         let limit = (ri + max_radius) * tol_factor;
 
         // Inner loop: only look forward
-        for j in i + 1..n_atoms {
-            let (xj, yj, zj, rj, origin_j) = atoms[j];
+        for &(xj, yj, zj, rj, origin_j) in &atoms[i + 1..n_atoms] {
 
             // --- 1. X-axis culling (Sweep Check) ---
             let dx = xj - xi;

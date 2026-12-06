@@ -433,6 +433,9 @@ fn compute_gradient_at(
     }
 }
 
+// One cell of marching cubes: its place, the field and what was found for it, and the mesh it adds
+// to. A struct would only rename these.
+#[allow(clippy::too_many_arguments)]
 fn process_active_cell(
     i: usize,
     j: usize,
@@ -451,10 +454,9 @@ fn process_active_cell(
     let mut cube_normals = [[0.0; 3]; 8];
 
     let mut needed_corners = 0u8;
-    for edge_idx in 0..12 {
+    for (edge_idx, [a, b]) in EDGE_CONNECTIONS.iter().enumerate() {
         if (edge_bits & (1 << edge_idx)) != 0 {
-            needed_corners |= 1 << EDGE_CONNECTIONS[edge_idx][0];
-            needed_corners |= 1 << EDGE_CONNECTIONS[edge_idx][1];
+            needed_corners |= (1 << a) | (1 << b);
         }
     }
 

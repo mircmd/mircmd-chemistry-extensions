@@ -16,11 +16,10 @@ pub fn parse(content: &str, file_name: &str) -> Result<Tree, String> {
     let mut lines = content.lines().peekable();
 
     while let Some(line) = lines.next() {
-        if line.contains("Total Charge") {
-            if let Some(value) = line.split_whitespace().last().and_then(|item| item.parse().ok()) {
+        if line.contains("Total Charge")
+            && let Some(value) = line.split_whitespace().last().and_then(|item| item.parse().ok()) {
                 geometry.charge = value;
             }
-        }
         if line.contains("THE OPTIMIZATION HAS CONVERGED")
             || line.contains("FINAL ENERGY EVALUATION AT THE STATIONARY POINT")
         {

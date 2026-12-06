@@ -57,7 +57,7 @@ fn skip_uk_geometry_header<'a, I: Iterator<Item = &'a str>>(lines: &mut std::ite
 
 fn read_uk_molecular<'a, I: Iterator<Item = &'a str>>(lines: &mut std::iter::Peekable<I>) -> CoordFrame {
     let mut frame = CoordFrame::default();
-    while let Some(line) = lines.next() {
+    for line in lines.by_ref() {
         if line.trim().is_empty() {
             if !frame.is_empty() {
                 break;
